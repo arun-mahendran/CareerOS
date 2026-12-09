@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  CreditCard,
   FileDown,
   Loader2,
   LockKeyhole,
@@ -15,7 +16,26 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { ResumePreview } from "@/components/resume/preview";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { jobCatalogQuery } from "@/lib/job-catalog";
 import {
   atsReadiness,
@@ -25,6 +45,11 @@ import {
   type ResumeStudioChange,
 } from "@/lib/resume/model";
 import {
+  buildResumeVersionHistory,
+  nextResumeVersion,
+  resumeVersionTitle,
+} from "@/lib/resume/versions";
+import {
   buildResumeAnalysisPayload,
   jobDescriptionForAnalysis,
   MAX_ANALYSIS_JOB_DESCRIPTION_LENGTH,
@@ -32,8 +57,9 @@ import {
 } from "@/lib/resume/analysis";
 import { createResume, resumesQuery } from "@/lib/resume/service";
 import { exportPdf } from "@/lib/resume/export";
-import { ApiError } from "@/services/api";
+import { ApiError, retryTransientApiRequest } from "@/services/api";
 import { ai, USE_API } from "@/services/backend";
+import { subscriptionStatusQuery } from "@/lib/subscription";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/resumes/optimizer/$resumeId")({
@@ -64,12 +90,26 @@ function ResumeOptimizerPage() {
   const queryClient = useQueryClient();
   const resumesQueryResult = useQuery(resumesQuery);
   const jobsQuery = useQuery(jobCatalogQuery);
+  const subscriptionQuery = useQuery({ ...subscriptionStatusQuery, enabled: USE_API });
   const records = resumesQueryResult.data ?? [];
   const record = records.find((item) => item.id === resumeId);
+  const latestAnalysisQuery = useQuery({
+    queryKey: ["resume-analysis-latest", resumeId],
+    queryFn: () => ai.latestResumeAnalysis(resumeId),
+    enabled: USE_API && Boolean(record),
+    retry: retryTransientApiRequest,
+  });
   const data = useMemo(() => normalize(record?.data, emptyResume()), [record]);
+  const sourceId = data.studio?.sourceResumeId ?? record?.id;
+  const versions = sourceId ? buildResumeVersionHistory(records, sourceId) : [];
+  const nextVersion = nextResumeVersion(versions);
+  const currentVersion = versions.find((item) => item.record.id === record?.id)?.version ?? null;
+  const currentTitle = record ? resumeVersionTitle(record.title, currentVersion) : "";
   const [jobId, setJobId] = useState(record?.target_job_id ?? "");
   const [jobDescription, setJobDescription] = useState("");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [analysisCompletedAt, setAnalysisCompletedAt] = useState<string | null>(null);
+  const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const documentRef = useRef<HTMLDivElement>(null);
@@ -78,9 +118,29 @@ function ResumeOptimizerPage() {
     setJobId(record?.target_job_id ?? "");
     setJobDescription("");
     setAnalysis(null);
+    setAnalysisCompletedAt(null);
     setDecisions({});
     setDrafts({});
   }, [resumeId, record?.target_job_id]);
+
+  useEffect(() => {
+    const saved = latestAnalysisQuery.data?.analysis;
+    if (!saved || analysis) return;
+    setAnalysis(saved);
+    setAnalysisCompletedAt(saved.created_at);
+    setDrafts(
+      Object.fromEntries(
+        saved.suggestions.map((suggestion, index) => [index, suggestion.suggested]),
+      ),
+    );
+  }, [latestAnalysisQuery.data, analysis]);
+
+  useEffect(() => {
+    if (!subscriptionQuery.data?.upgrade_required || typeof window === "undefined") return;
+    if (window.sessionStorage.getItem("careeros-upgrade-prompt-dismissed") !== "true") {
+      setUpgradeDialogOpen(true);
+    }
+  }, [subscriptionQuery.data?.upgrade_required]);
 
   useEffect(() => {
     if (!jobId) return;
@@ -92,6 +152,8 @@ function ResumeOptimizerPage() {
     mutationFn: async () => {
       if (!USE_API)
         throw new Error("AI Resume Intelligence requires a configured FastAPI backend.");
+      if (!subscriptionQuery.data?.analysis_allowed)
+        throw new Error("Your free resume analyses are used. Upgrade to Premium to continue.");
       const selectedJob = jobsQuery.data?.jobs.find((item) => item.id === jobId);
       const { payload, resume } = buildResumeAnalysisPayload(
         data,
@@ -102,20 +164,30 @@ function ResumeOptimizerPage() {
         throw new Error(
           "This resume is too large to analyze. Shorten some descriptions and try again.",
         );
-      const result = await ai.analyzeResume(payload);
+      const result = await ai.analyzeResume({
+        ...payload,
+        resume_id: record?.id,
+        request_id: crypto.randomUUID(),
+      });
       if (!result.ok) throw new Error(result.error);
       return result;
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       setAnalysis(result);
+      setAnalysisCompletedAt(result.created_at);
       setDecisions({});
       setDrafts(
         Object.fromEntries(
           result.suggestions.map((suggestion, index) => [index, suggestion.suggested]),
         ),
       );
+      queryClient.setQueryData(["resume-analysis-latest", resumeId], { analysis: result });
+      await subscriptionQuery.refetch();
     },
-    onError: (error) => toast.error(analysisErrorMessage(error)),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 402) void subscriptionQuery.refetch();
+      toast.error(analysisErrorMessage(error));
+    },
   });
 
   const saveVersion = useMutation({
@@ -136,10 +208,10 @@ function ResumeOptimizerPage() {
         reason: suggestion.reason,
       }));
       const nextData = accepted.reduce((current, change) => applyChange(current, change), data);
-      const version = (data.studio?.version ?? 1) + 1;
+      const version = nextVersion;
       const selectedJob = jobsQuery.data?.jobs.find((item) => item.id === jobId);
       const saved = await createResume({
-        title: selectedJob ? `${selectedJob.title} · v${version}` : `${record.title} · v${version}`,
+        title: resumeVersionTitle(selectedJob?.title ?? record.title, version),
         target_role: selectedJob?.title ?? record.target_role,
         template: record.template,
         target_job_id: jobId || record.target_job_id,
@@ -167,7 +239,7 @@ function ResumeOptimizerPage() {
   async function downloadPdf() {
     if (!documentRef.current || !record) return;
     try {
-      await exportPdf(documentRef.current, record.template, record.title);
+      await exportPdf(documentRef.current, record.template, currentTitle);
       toast.message("In the print window, choose “Save as PDF” as the destination.");
     } catch {
       toast.error("Couldn't open the PDF export. Try again.");
@@ -204,10 +276,6 @@ function ResumeOptimizerPage() {
       </div>
     );
 
-  const sourceId = data.studio?.sourceResumeId ?? record.id;
-  const versions = records
-    .filter((item) => item.id === sourceId || item.data?.studio?.sourceResumeId === sourceId)
-    .sort((a, b) => (a.data?.studio?.version ?? 1) - (b.data?.studio?.version ?? 1));
   const rubric = atsReadiness(data);
   const acceptedCount = Object.values(decisions).filter(
     (decision) => decision === "accepted",
@@ -218,12 +286,36 @@ function ResumeOptimizerPage() {
     <>
       <PageHeader
         eyebrow="Resume Studio"
-        title="AI Resume Optimizer"
-        sub="Review an evidence-grounded analysis, choose the changes that fit, and save them as a separate version."
+        title={analysis ? "Resume Analysis" : "AI Resume Optimizer"}
+        sub={
+          analysis
+            ? "Explore your resume readiness, keyword coverage and evidence-grounded recommendations."
+            : "Review an evidence-grounded analysis, choose the changes that fit, and save them as a separate version."
+        }
         right={
           <div className="flex flex-wrap gap-2">
+            {analysis && (
+              <button
+                className={button}
+                disabled={
+                  analyze.isPending ||
+                  (USE_API &&
+                    (!subscriptionQuery.data?.analysis_allowed ||
+                      subscriptionQuery.isLoading ||
+                      subscriptionQuery.isError))
+                }
+                onClick={() => analyze.mutate()}
+              >
+                {analyze.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                Re-analyze
+              </button>
+            )}
             <button className={button} onClick={() => navigate({ to: "/resumes" })}>
-              <ArrowLeft className="size-4" /> My resumes
+              <ArrowLeft className="size-4" /> Back to Resume Studio
             </button>
             <button className={button} onClick={downloadPdf}>
               <FileDown className="size-4" /> Download PDF
@@ -234,32 +326,133 @@ function ResumeOptimizerPage() {
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{record.title}</p>
+          <p className="truncate text-sm font-semibold">{currentTitle}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {record.target_role || data.personal.title || "General resume"}
             {data.studio ? ` · Version ${data.studio.version}` : " · Original version"}
+            {analysisCompletedAt &&
+              ` · Analyzed ${new Date(analysisCompletedAt).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}`}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
-          <LockKeyhole className="size-3.5" /> Private to your account
-        </span>
+        <div className="flex items-center gap-2">
+          {analysis && (
+            <Badge variant="outline" className="border-success/30 bg-success/5 text-success">
+              <CheckCircle2 className="mr-1 size-3.5" /> Analysis complete
+            </Badge>
+          )}
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
+            <LockKeyhole className="size-3.5" /> Private to your account
+          </span>
+        </div>
       </div>
+
+      {USE_API && (
+        <section className="mb-6 max-w-3xl rounded-xl border bg-card p-4 shadow-soft">
+          {subscriptionQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground">Checking analysis access…</p>
+          ) : subscriptionQuery.isError ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-destructive">
+                {subscriptionQuery.error instanceof ApiError
+                  ? subscriptionQuery.error.message
+                  : "Analysis usage could not be loaded."}{" "}
+                New analysis is paused until access can be verified.
+              </span>
+              <button
+                className="font-medium text-primary underline"
+                disabled={subscriptionQuery.isFetching}
+                onClick={() => subscriptionQuery.refetch()}
+              >
+                {subscriptionQuery.isFetching ? "Retrying…" : "Retry"}
+              </button>
+            </div>
+          ) : subscriptionQuery.data?.plan === "PREMIUM" ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold">Premium · Unlimited resume analysis</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {subscriptionQuery.data.current_period_end
+                    ? `Access through ${new Date(subscriptionQuery.data.current_period_end).toLocaleDateString()}.`
+                    : "Your Premium plan is active."}
+                </p>
+              </div>
+              <button className={button} onClick={() => navigate({ to: "/premium" })}>
+                <CreditCard className="size-4" /> Manage plan
+              </button>
+            </div>
+          ) : subscriptionQuery.data ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold">Free plan</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {subscriptionQuery.data.used_free_credits} of{" "}
+                    {subscriptionQuery.data.total_free_credits} analyses used ·{" "}
+                    {subscriptionQuery.data.remaining_free_credits} remaining
+                  </p>
+                </div>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {subscriptionQuery.data.remaining_free_credits === 1
+                    ? "Your last free analysis"
+                    : "Account-based usage"}
+                </span>
+              </div>
+              <Progress
+                className="mt-3"
+                value={
+                  subscriptionQuery.data.total_free_credits
+                    ? (subscriptionQuery.data.used_free_credits * 100) /
+                      subscriptionQuery.data.total_free_credits
+                    : 100
+                }
+              />
+              {subscriptionQuery.data.remaining_free_credits === 1 && (
+                <p className="mt-2 text-xs text-warning">
+                  One free analysis remains. Your previous results and resume editing stay available
+                  after it is used.
+                </p>
+              )}
+            </>
+          ) : null}
+        </section>
+      )}
+
+      {subscriptionQuery.data?.upgrade_required && (
+        <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-5">
+          <div>
+            <h2 className="font-semibold">Unlock Your Full Career Potential</h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              You&apos;ve used all {subscriptionQuery.data.total_free_credits} free resume analyses.
+              Upgrade to CareerOS Premium to continue analyzing and optimizing your resumes.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className={primaryButton} onClick={() => navigate({ to: "/premium" })}>
+              View Plans
+            </button>
+            <button className={button} onClick={() => setUpgradeDialogOpen(true)}>
+              Upgrade details
+            </button>
+          </div>
+        </section>
+      )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]">
         <div className="min-w-0 space-y-5">
-          <section className="rounded-xl border bg-card p-5 shadow-soft">
-            <div className="flex items-start gap-3">
-              <span className="grid size-9 place-items-center rounded-lg bg-accent text-accent-foreground">
-                <Sparkles className="size-4" />
+          <details open={!analysis} className="rounded-xl border bg-card p-5 shadow-soft">
+            <summary className="cursor-pointer list-none font-semibold">
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="size-4 text-primary" />
+                {analysis ? "Analysis settings" : "Start an analysis"}
               </span>
-              <div>
-                <h2 className="font-semibold">Start an analysis</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  We analyze your saved resume content. Nothing is changed until you accept a
-                  suggestion and save a new version.
-                </p>
-              </div>
-            </div>
+            </summary>
+            <p className="mt-2 text-sm text-muted-foreground">
+              We analyze your saved resume content. Nothing is changed until you accept a suggestion
+              and save a new version.
+            </p>
             <div className="mt-5 space-y-3">
               <label className="block text-xs font-medium">
                 Compare against a CareerOS job listing
@@ -307,7 +500,13 @@ function ResumeOptimizerPage() {
                 </p>
                 <button
                   className={primaryButton}
-                  disabled={!USE_API || analyze.isPending}
+                  disabled={
+                    !USE_API ||
+                    analyze.isPending ||
+                    subscriptionQuery.isLoading ||
+                    subscriptionQuery.isError ||
+                    !subscriptionQuery.data?.analysis_allowed
+                  }
                   onClick={() => analyze.mutate()}
                 >
                   {analyze.isPending ? (
@@ -324,8 +523,28 @@ function ResumeOptimizerPage() {
                   analysis.
                 </p>
               )}
+              {latestAnalysisQuery.isError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
+                >
+                  {latestAnalysisQuery.error instanceof ApiError
+                    ? latestAnalysisQuery.error.message
+                    : "Previous analysis could not be loaded."}{" "}
+                  <button
+                    className="font-medium underline"
+                    disabled={latestAnalysisQuery.isFetching}
+                    onClick={() => latestAnalysisQuery.refetch()}
+                  >
+                    {latestAnalysisQuery.isFetching ? "Retrying…" : "Retry"}
+                  </button>
+                </p>
+              )}
+              {latestAnalysisQuery.isLoading && !analysis && (
+                <p className="text-xs text-muted-foreground">Checking for a saved analysis…</p>
+              )}
             </div>
-          </section>
+          </details>
 
           {analyze.error && (
             <div
@@ -337,228 +556,23 @@ function ResumeOptimizerPage() {
           )}
 
           {analysis && (
-            <section
-              aria-labelledby="analysis-report-title"
-              className="space-y-4 rounded-xl border bg-card p-5 shadow-soft"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="eyebrow">Analysis report</p>
-                  <h2 id="analysis-report-title" className="mt-1 font-semibold">
-                    Resume readiness
-                  </h2>
-                </div>
-                <div className="min-w-24 rounded-lg bg-accent/70 px-3 py-2 text-center">
-                  <p className="text-2xl font-semibold tabular-nums">
-                    {analysis.score}
-                    <span className="text-sm">%</span>
-                  </p>
-                  <p className="text-[10px] text-muted-foreground">CareerOS rubric</p>
-                </div>
-              </div>
-              <p className="rounded-lg border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
-                {analysis.note} Each of the five checks is worth 20 points: contact details,
-                summary, experience or projects, education or certification, and skills.
-              </p>
-              <ul className="divide-y rounded-lg border">
-                {analysis.checks.map((check) => (
-                  <li
-                    key={check.criterion}
-                    className="flex items-start gap-2.5 px-3 py-2.5 text-sm"
-                  >
-                    {check.passed ? (
-                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
-                    ) : (
-                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">{check.criterion}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        {check.detail}
-                      </span>
-                    </span>
-                    <span className="text-xs tabular-nums text-muted-foreground">
-                      {check.passed ? check.points : 0}/{check.points}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="rounded-lg border p-4">
-                <h3 className="text-sm font-semibold">Grammar and readability</h3>
-                {analysis.readability_feedback.length ? (
-                  <ul className="mt-2 space-y-2 text-sm text-muted-foreground">
-                    {analysis.readability_feedback.map((feedback, index) => (
-                      <li key={`${feedback}-${index}`} className="flex items-start gap-2">
-                        <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                        {feedback}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    No specific readability issues were identified.
-                  </p>
-                )}
-              </div>
-
-              {analysis.job_description_provided && (
-                <div className="rounded-lg border p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">Job keyword coverage</h3>
-                    {selectedJob && (
-                      <span className="text-xs text-muted-foreground">{selectedJob.title}</span>
-                    )}
-                  </div>
-                  {analysis.covered_keywords.length + analysis.missing_keywords.length === 0 ? (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      No relevant skills could be extracted from this job description.
-                    </p>
-                  ) : (
-                    <>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {analysis.covered_keywords.length} of{" "}
-                        {analysis.covered_keywords.length + analysis.missing_keywords.length} skills
-                        found in your resume text. Only add a missing skill if it is true for you.
-                      </p>
-                      <div className="mt-3 space-y-3">
-                        <KeywordList
-                          title="Already in your resume"
-                          keywords={analysis.covered_keywords}
-                        />
-                        <KeywordList
-                          title="Not found in your resume"
-                          keywords={analysis.missing_keywords}
-                        />
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold">Improvement suggestions</h3>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Review each change and accept or reject it individually.
-                    </p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{acceptedCount} accepted</span>
-                </div>
-                {analysis.suggestions.length === 0 ? (
-                  <div className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
-                    No wording suggestions were returned. Your resume remains unchanged.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {analysis.suggestions.map((suggestion, index) => (
-                      <article
-                        key={`${suggestion.section}-${index}`}
-                        className="rounded-lg border p-4"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-medium text-primary">{suggestion.section}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {suggestion.reason}
-                            </p>
-                          </div>
-                          {decisions[index] && (
-                            <span
-                              className={cn(
-                                "rounded px-2 py-1 text-[11px] font-medium",
-                                decisions[index] === "accepted"
-                                  ? "bg-success/10 text-success"
-                                  : "bg-muted text-muted-foreground",
-                              )}
-                            >
-                              {decisions[index] === "accepted" ? "Accepted" : "Rejected"}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-3 space-y-2">
-                          <div>
-                            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                              Original
-                            </p>
-                            <p className="mt-1 rounded-md bg-muted/40 p-2.5 text-sm leading-relaxed">
-                              {suggestion.original ||
-                                "No exact source text was returned; this suggestion cannot be applied automatically."}
-                            </p>
-                          </div>
-                          <label className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Proposed edit
-                            <textarea
-                              value={drafts[index] ?? suggestion.suggested}
-                              onChange={(event) =>
-                                setDrafts((current) => ({
-                                  ...current,
-                                  [index]: event.target.value,
-                                }))
-                              }
-                              rows={3}
-                              maxLength={2000}
-                              disabled={!suggestion.original.trim()}
-                              className={cn(
-                                input,
-                                "mt-1.5 resize-y text-sm font-normal normal-case",
-                              )}
-                            />
-                          </label>
-                        </div>
-                        <div className="mt-3 flex justify-end gap-2">
-                          <button
-                            className={cn(button, "px-2.5 py-1.5 text-xs")}
-                            aria-pressed={decisions[index] === "rejected"}
-                            onClick={() =>
-                              setDecisions((current) => ({ ...current, [index]: "rejected" }))
-                            }
-                          >
-                            <X className="size-3.5" /> Reject
-                          </button>
-                          <button
-                            className={cn(primaryButton, "px-2.5 py-1.5 text-xs")}
-                            disabled={!suggestion.original.trim() || !drafts[index]?.trim()}
-                            aria-pressed={decisions[index] === "accepted"}
-                            onClick={() =>
-                              setDecisions((current) => ({ ...current, [index]: "accepted" }))
-                            }
-                          >
-                            <Check className="size-3.5" /> Accept
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <p className="text-xs text-muted-foreground">
-                  The source resume is preserved. Accepted edits are saved in a new version.
-                </p>
-                <button
-                  className={primaryButton}
-                  disabled={!acceptedCount || saveVersion.isPending}
-                  onClick={() => saveVersion.mutate()}
-                >
-                  {saveVersion.isPending ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Check className="size-4" />
-                  )}
-                  Save{" "}
-                  {acceptedCount
-                    ? `${acceptedCount} accepted change${acceptedCount === 1 ? "" : "s"}`
-                    : "as new version"}
-                </button>
-              </div>
-              {saveVersion.error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {saveVersion.error.message}
-                </p>
-              )}
-            </section>
+            <AnalysisDashboard
+              analysis={analysis}
+              data={data}
+              selectedJobTitle={selectedJob?.title}
+              decisions={decisions}
+              drafts={drafts}
+              acceptedCount={acceptedCount}
+              savePending={saveVersion.isPending}
+              saveError={saveVersion.error?.message}
+              onDecision={(index, decision) =>
+                setDecisions((current) => ({ ...current, [index]: decision }))
+              }
+              onDraftChange={(index, value) =>
+                setDrafts((current) => ({ ...current, [index]: value }))
+              }
+              onSave={() => saveVersion.mutate()}
+            />
           )}
 
           <section className="rounded-xl border bg-card p-5 shadow-soft">
@@ -574,7 +588,7 @@ function ResumeOptimizerPage() {
               </span>
             </div>
             <ol className="mt-4 space-y-2">
-              {versions.map((item) => (
+              {versions.map(({ record: item, version }) => (
                 <li key={item.id}>
                   <button
                     type="button"
@@ -590,10 +604,12 @@ function ResumeOptimizerPage() {
                     )}
                   >
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
-                      {item.data?.studio?.version ?? "O"}
+                      {version ?? "O"}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{item.title}</span>
+                      <span className="block truncate font-medium">
+                        {resumeVersionTitle(item.title, version)}
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {item.data?.studio
                           ? `${item.data.studio.changes.length} accepted change${item.data.studio.changes.length === 1 ? "" : "s"}`
@@ -626,8 +642,706 @@ function ResumeOptimizerPage() {
           </div>
         </div>
       </div>
+      <AlertDialog
+        open={upgradeDialogOpen}
+        onOpenChange={(open) => {
+          setUpgradeDialogOpen(open);
+          if (!open && typeof window !== "undefined") {
+            window.sessionStorage.setItem("careeros-upgrade-prompt-dismissed", "true");
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unlock Your Full Career Potential</AlertDialogTitle>
+            <AlertDialogDescription>
+              You&apos;ve used all {subscriptionQuery.data?.total_free_credits ?? 3} free resume
+              analyses. Upgrade to CareerOS Premium to continue analyzing and optimizing your
+              resumes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Maybe Later</AlertDialogCancel>
+            <AlertDialogAction onClick={() => navigate({ to: "/premium" })}>
+              View Plans
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
+}
+
+type AnalysisDashboardProps = {
+  analysis: Analysis;
+  data: ResumeData;
+  selectedJobTitle?: string | undefined;
+  decisions: Record<number, Decision>;
+  drafts: Record<number, string>;
+  acceptedCount: number;
+  savePending: boolean;
+  saveError?: string | undefined;
+  onDecision: (index: number, decision: Decision) => void;
+  onDraftChange: (index: number, value: string) => void;
+  onSave: () => void;
+};
+
+export function AnalysisDashboard({
+  analysis,
+  data,
+  selectedJobTitle,
+  decisions,
+  drafts,
+  acceptedCount,
+  savePending,
+  saveError,
+  onDecision,
+  onDraftChange,
+  onSave,
+}: AnalysisDashboardProps) {
+  const keywordsTotal = analysis.covered_keywords.length + analysis.missing_keywords.length;
+  const keywordMatch =
+    analysis.job_description_provided && keywordsTotal
+      ? Math.round((100 * analysis.covered_keywords.length) / keywordsTotal)
+      : null;
+  const strengths = analysis.checks.filter((check) => check.passed);
+  const improvements = analysis.checks.filter((check) => !check.passed);
+
+  return (
+    <section aria-labelledby="analysis-report-title" className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="ATS readiness"
+          value={`${analysis.score}%`}
+          detail="CareerOS structural rubric"
+        />
+        <MetricCard
+          label="Keyword match"
+          value={keywordMatch === null ? "—" : `${keywordMatch}%`}
+          detail={
+            keywordMatch === null
+              ? "Job keyword data unavailable"
+              : `${analysis.covered_keywords.length} of ${keywordsTotal} keywords found`
+          }
+        />
+        <MetricCard
+          label="Identified strengths"
+          value={String(strengths.length)}
+          detail={`of ${analysis.checks.length} structural checks passed`}
+        />
+        <MetricCard
+          label="Improvement suggestions"
+          value={String(analysis.suggestions.length)}
+          detail="Grounded text edits to review"
+        />
+      </div>
+
+      <Tabs defaultValue="overview" className="min-w-0">
+        <TabsList
+          aria-label="Resume analysis sections"
+          className="flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-lg border bg-muted/40 p-1"
+        >
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="ats">ATS Analysis</TabsTrigger>
+          <TabsTrigger value="skills">Skills Analysis</TabsTrigger>
+          <TabsTrigger value="content">Content Review</TabsTrigger>
+          <TabsTrigger value="recommendations">
+            Recommendations
+            {analysis.suggestions.length > 0 && (
+              <span className="ml-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px]">
+                {analysis.suggestions.length}
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+            <article className="rounded-xl border bg-card p-5 shadow-soft">
+              <div className="flex items-center gap-4">
+                <ScoreIndicator score={analysis.score} />
+                <div>
+                  <p className="text-sm font-semibold">Overall ATS readiness</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {strengths.length} of {analysis.checks.length} structural checks passed, with{" "}
+                    {analysis.suggestions.length} suggestions to review.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 border-t pt-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium">Resume completeness</span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {strengths.length} / {analysis.checks.length} checks
+                  </span>
+                </div>
+                <Progress
+                  value={
+                    analysis.checks.length ? (100 * strengths.length) / analysis.checks.length : 0
+                  }
+                  className="mt-2"
+                />
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Based on the structural checks returned in this analysis.
+                </p>
+              </div>
+            </article>
+
+            <article className="rounded-xl border bg-card p-5 shadow-soft">
+              <h3 className="text-sm font-semibold">Key strengths</h3>
+              {strengths.length ? (
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {strengths.map((check) => (
+                    <li key={check.criterion} className="flex items-start gap-2 text-sm">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
+                      <span>
+                        <span className="font-medium">{check.criterion}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {check.detail}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState text="No structural checks passed in this analysis." />
+              )}
+              <h3 className="mt-5 border-t pt-4 text-sm font-semibold">
+                Important improvement areas
+              </h3>
+              {improvements.length ? (
+                <ul className="mt-3 space-y-2">
+                  {improvements.map((check) => (
+                    <li key={check.criterion} className="flex items-start gap-2 text-sm">
+                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
+                      <span>
+                        <span className="font-medium">{check.criterion}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {check.detail}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState text="No structural improvement areas were identified." />
+              )}
+            </article>
+          </div>
+
+          <article className="rounded-xl border bg-card p-5 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">Priority recommendations</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Review the first suggestions here, or open Recommendations for every edit.
+                </p>
+              </div>
+              <Badge variant="outline">Priority not scored by analysis</Badge>
+            </div>
+            {analysis.suggestions.length ? (
+              <ul className="mt-3 grid gap-2 md:grid-cols-3">
+                {analysis.suggestions.slice(0, 3).map((suggestion, index) => (
+                  <li key={`${suggestion.section}-${index}`} className="rounded-lg border p-3">
+                    <p className="text-xs font-medium text-primary">{suggestion.section}</p>
+                    <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
+                      {suggestion.reason}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState text="No improvement suggestions were returned." />
+            )}
+          </article>
+        </TabsContent>
+
+        <TabsContent value="ats" className="mt-4 space-y-4">
+          <article className="rounded-xl border bg-card p-5 shadow-soft">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold">Resume structure and completeness</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Each available structural check can be expanded for its analysis detail.
+                </p>
+              </div>
+              <Badge variant="outline">{analysis.score}% readiness</Badge>
+            </div>
+            <Accordion type="multiple" className="mt-3 divide-y">
+              {analysis.checks.map((check, index) => (
+                <AccordionItem
+                  key={check.criterion}
+                  value={`check-${index}`}
+                  className="border-b-0"
+                >
+                  <AccordionTrigger className="py-3 hover:no-underline">
+                    <span className="flex min-w-0 items-center gap-2 text-left">
+                      {check.passed ? (
+                        <CheckCircle2 className="size-4 shrink-0 text-success" />
+                      ) : (
+                        <AlertCircle className="size-4 shrink-0 text-warning" />
+                      )}
+                      <span className="truncate text-sm font-medium">{check.criterion}</span>
+                      <span className="ml-auto mr-2 text-xs tabular-nums text-muted-foreground">
+                        {check.passed ? check.points : 0}/{check.points}
+                      </span>
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="pl-6 text-xs leading-relaxed text-muted-foreground">
+                    {check.detail}
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </article>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <article className="rounded-xl border bg-card p-5 shadow-soft">
+              <h3 className="text-sm font-semibold">Readability feedback</h3>
+              {analysis.readability_feedback.length ? (
+                <ul className="mt-3 space-y-2">
+                  {analysis.readability_feedback.map((feedback, index) => (
+                    <li key={`${feedback}-${index}`} className="flex items-start gap-2 text-sm">
+                      <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                      <span>{feedback}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState text="No specific readability feedback was returned." />
+              )}
+            </article>
+            <article className="rounded-xl border bg-card p-5 shadow-soft">
+              <h3 className="text-sm font-semibold">Formatting analysis</h3>
+              <EmptyState text="Formatting-specific feedback is not provided by the current analysis." />
+            </article>
+          </div>
+
+          <article className="rounded-xl border bg-card p-5 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">ATS compatibility details</h3>
+              <Badge variant="secondary">CareerOS structural rubric</Badge>
+            </div>
+            <p className="mt-3 rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+              {analysis.note} Each of the five checks is worth 20 points: contact details, summary,
+              experience or projects, education or certification, and skills. This is not a score
+              from an employer's ATS.
+            </p>
+          </article>
+
+          <KeywordCoverage analysis={analysis} selectedJobTitle={selectedJobTitle} />
+        </TabsContent>
+
+        <TabsContent value="skills" className="mt-4">
+          <KeywordCoverage analysis={analysis} selectedJobTitle={selectedJobTitle} showCategories />
+        </TabsContent>
+
+        <TabsContent value="content" className="mt-4">
+          <ContentReview analysis={analysis} data={data} />
+        </TabsContent>
+
+        <TabsContent value="recommendations" className="mt-4 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Improvement recommendations</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Accept or reject suggestions one at a time. Accepted changes are saved as a new
+                resume version; your original stays unchanged.
+              </p>
+            </div>
+            <Badge variant="outline">Priority not scored by analysis</Badge>
+          </div>
+          {analysis.suggestions.length === 0 ? (
+            <div className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">
+              No wording suggestions were returned. Your resume remains unchanged.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {analysis.suggestions.map((suggestion, index) => (
+                <article
+                  key={`${suggestion.section}-${index}`}
+                  className="rounded-xl border bg-card p-4 shadow-soft"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-medium text-primary">{suggestion.section}</p>
+                      <p className="mt-1 text-sm font-medium">Issue identified</p>
+                      <p className="mt-1 text-sm leading-relaxed">
+                        {suggestion.original ||
+                          "No exact source text was returned; this suggestion cannot be applied automatically."}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">Priority not provided</Badge>
+                      {decisions[index] && (
+                        <Badge
+                          variant={decisions[index] === "accepted" ? "secondary" : "outline"}
+                          className={
+                            decisions[index] === "accepted"
+                              ? "border-success/30 bg-success/5 text-success"
+                              : "text-muted-foreground"
+                          }
+                        >
+                          {decisions[index] === "accepted" ? "Accepted" : "Rejected"}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <div className="rounded-lg bg-muted/40 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Why it matters
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed">{suggestion.reason}</p>
+                    </div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Suggested improvement
+                      <textarea
+                        value={drafts[index] ?? suggestion.suggested}
+                        onChange={(event) => onDraftChange(index, event.target.value)}
+                        rows={3}
+                        maxLength={2000}
+                        disabled={!suggestion.original.trim()}
+                        className={cn(input, "mt-1.5 resize-y text-sm font-normal normal-case")}
+                      />
+                    </label>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      Verify the proposed wording before saving.
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        className={cn(button, "px-2.5 py-1.5 text-xs")}
+                        aria-pressed={decisions[index] === "rejected"}
+                        onClick={() => onDecision(index, "rejected")}
+                      >
+                        <X className="size-3.5" /> Reject
+                      </button>
+                      <button
+                        className={cn(primaryButton, "px-2.5 py-1.5 text-xs")}
+                        disabled={!suggestion.original.trim() || !drafts[index]?.trim()}
+                        aria-pressed={decisions[index] === "accepted"}
+                        onClick={() => onDecision(index, "accepted")}
+                      >
+                        <Check className="size-3.5" /> Accept
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <p className="text-xs text-muted-foreground">
+              {acceptedCount} accepted · Source resume preserved
+            </p>
+            <button
+              className={primaryButton}
+              disabled={!acceptedCount || savePending}
+              onClick={onSave}
+            >
+              {savePending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Check className="size-4" />
+              )}
+              Save{" "}
+              {acceptedCount
+                ? `${acceptedCount} accepted change${acceptedCount === 1 ? "" : "s"}`
+                : "as new version"}
+            </button>
+          </div>
+          {saveError && (
+            <p role="alert" className="text-sm text-destructive">
+              {saveError}
+            </p>
+          )}
+        </TabsContent>
+      </Tabs>
+    </section>
+  );
+}
+
+function MetricCard({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return (
+    <article className="rounded-xl border bg-card p-4 shadow-soft">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{detail}</p>
+    </article>
+  );
+}
+
+function ScoreIndicator({ score }: { score: number }) {
+  const radius = 30;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <div
+      role="img"
+      aria-label={`ATS readiness score ${score} out of 100`}
+      className="relative grid size-[76px] shrink-0 place-items-center"
+    >
+      <svg viewBox="0 0 76 76" className="absolute inset-0 -rotate-90">
+        <circle
+          cx="38"
+          cy="38"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          className="text-muted"
+          strokeWidth="6"
+        />
+        <circle
+          cx="38"
+          cy="38"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          className="text-primary"
+          strokeWidth="6"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - score / 100)}
+          strokeLinecap="round"
+        />
+      </svg>
+      <span className="text-sm font-semibold tabular-nums">{score}</span>
+    </div>
+  );
+}
+
+function EmptyState({ text }: { text: string }) {
+  return <p className="mt-2 text-xs text-muted-foreground">{text}</p>;
+}
+
+function KeywordCoverage({
+  analysis,
+  selectedJobTitle,
+  showCategories = false,
+}: {
+  analysis: Analysis;
+  selectedJobTitle?: string | undefined;
+  showCategories?: boolean;
+}) {
+  const hasKeywords = analysis.covered_keywords.length + analysis.missing_keywords.length > 0;
+  const matched = analysis.covered_keywords;
+  const missing = analysis.missing_keywords;
+  const total = matched.length + missing.length;
+  const percentage = total ? Math.round((100 * matched.length) / total) : null;
+
+  return (
+    <article className="rounded-xl border bg-card p-5 shadow-soft">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">
+            {showCategories ? "Skills and keyword coverage" : "Job keyword coverage"}
+          </h3>
+          {selectedJobTitle && (
+            <p className="mt-1 text-xs text-muted-foreground">Compared with {selectedJobTitle}</p>
+          )}
+        </div>
+        {percentage !== null && <Badge variant="outline">{percentage}% matched</Badge>}
+      </div>
+      {!analysis.job_description_provided ? (
+        <EmptyState text="Add a job description and analyze again to see job-specific keyword coverage." />
+      ) : !hasKeywords ? (
+        <EmptyState text="No relevant skills could be extracted from this job description." />
+      ) : (
+        <>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {matched.length} of {total} extracted keywords were found in your resume text. Only add
+            a missing skill if it is true for you.
+          </p>
+          {showCategories && (
+            <div className="mt-4 rounded-lg border border-dashed p-3">
+              <p className="text-xs font-medium">Partially matched skills</p>
+              <EmptyState text="Partial matches are not identified by the current analysis response." />
+            </div>
+          )}
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <KeywordList title="Matched skills" keywords={matched} />
+            <KeywordList title="Missing skills" keywords={missing} />
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
+
+function ContentReview({ analysis, data }: { analysis: Analysis; data: ResumeData }) {
+  const sections = [
+    { key: "summary", title: "Professional Summary" },
+    { key: "skills", title: "Technical Skills" },
+    { key: "education", title: "Education" },
+    { key: "experience", title: "Work Experience" },
+    { key: "internships", title: "Internships" },
+    { key: "projects", title: "Projects" },
+    { key: "certifications", title: "Certifications" },
+    { key: "achievements", title: "Achievements" },
+  ];
+
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+      <div className="mb-3">
+        <h3 className="text-sm font-semibold">Section-by-section content review</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Expand a section to see saved resume content and matching analysis feedback.
+        </p>
+      </div>
+      <Accordion type="multiple" className="divide-y">
+        {sections.map((section) => {
+          const currentContent = resumeSectionContent(data, section.key);
+          const feedback = analysis.suggestions.filter((suggestion) =>
+            suggestionMatchesSection(suggestion.section, section.key),
+          );
+          return (
+            <AccordionItem key={section.key} value={section.key} className="border-b-0">
+              <AccordionTrigger className="py-3 hover:no-underline">
+                <span className="flex min-w-0 items-center gap-2 text-left">
+                  <span className="truncate text-sm font-medium">{section.title}</span>
+                  <Badge variant="outline" className="shrink-0">
+                    {feedback.length
+                      ? `${feedback.length} suggestion${feedback.length === 1 ? "" : "s"}`
+                      : "No feedback"}
+                  </Badge>
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="space-y-3">
+                <div className="rounded-lg bg-muted/40 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Current content
+                  </p>
+                  {currentContent.length ? (
+                    <ul className="mt-2 space-y-2">
+                      {currentContent.map((item, index) => (
+                        <li
+                          key={`${item}-${index}`}
+                          className="whitespace-pre-wrap text-xs leading-relaxed"
+                        >
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState text="No content is currently saved in this section." />
+                  )}
+                </div>
+                {feedback.length ? (
+                  feedback.map((suggestion, index) => (
+                    <div key={`${suggestion.section}-${index}`} className="rounded-lg border p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Analysis feedback · Identified issue
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed">{suggestion.reason}</p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            Current text
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed">
+                            {suggestion.original || "No exact source text was returned."}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            Suggested improvement
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed">
+                            {suggestion.suggested}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <EmptyState text="No section-specific suggestion was returned." />
+                )}
+              </AccordionContent>
+            </AccordionItem>
+          );
+        })}
+      </Accordion>
+      {analysis.suggestions.some(
+        (suggestion) =>
+          !sections.some((section) => suggestionMatchesSection(suggestion.section, section.key)),
+      ) && (
+        <p className="mt-3 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+          Some suggestions do not map to a standard resume section. They remain available in
+          Recommendations.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function resumeSectionContent(data: ResumeData, section: string): string[] {
+  const join = (...values: (string | boolean)[]) =>
+    values.filter((value) => typeof value === "string" && value.trim()).join(" · ");
+  switch (section) {
+    case "summary":
+      return data.summary.trim() ? [data.summary] : [];
+    case "skills":
+      return data.skills
+        .filter((group) => group.skills.length)
+        .map((group) => join(group.category, group.skills.join(", ")));
+    case "education":
+      return data.education
+        .map((item) =>
+          join(item.degree, item.field, item.institution, item.start, item.end, item.grade),
+        )
+        .filter(Boolean);
+    case "experience":
+      return data.experience
+        .filter((item) => !item.type.toLowerCase().includes("intern"))
+        .flatMap((item) => [
+          join(item.title, item.company, item.start, item.end, item.location),
+          ...item.bullets,
+          ...item.achievements,
+        ])
+        .filter(Boolean);
+    case "internships":
+      return data.experience
+        .filter((item) => item.type.toLowerCase().includes("intern"))
+        .flatMap((item) => [
+          join(item.title, item.company, item.start, item.end, item.location),
+          ...item.bullets,
+          ...item.achievements,
+        ])
+        .filter(Boolean);
+    case "projects":
+      return data.projects
+        .flatMap((item) => [
+          join(item.name, item.tech, item.repo, item.demo),
+          item.description,
+          ...item.bullets,
+        ])
+        .filter(Boolean);
+    case "certifications":
+      return data.certifications
+        .map((item) => join(item.name, item.issuer, item.date, item.url))
+        .filter(Boolean);
+    case "achievements":
+      return data.achievements
+        .map((item) => join(item.title, item.issuer, item.date, item.description))
+        .filter(Boolean);
+    default:
+      return [];
+  }
+}
+
+function suggestionMatchesSection(suggestionSection: string, section: string) {
+  const value = suggestionSection.toLowerCase();
+  const terms: Record<string, string[]> = {
+    summary: ["summary", "profile", "objective"],
+    skills: ["skill", "technical"],
+    education: ["education", "academic"],
+    experience: ["experience", "employment", "work"],
+    internships: ["internship", "intern"],
+    projects: ["project"],
+    certifications: ["certification", "license"],
+    achievements: ["achievement", "award", "accomplishment"],
+  };
+  return (terms[section] ?? []).some((term) => value.includes(term));
 }
 
 function analysisErrorMessage(error: unknown) {

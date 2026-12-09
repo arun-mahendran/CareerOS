@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -56,6 +57,8 @@ def test_resume_analysis_endpoint_returns_grounded_suggestions_and_keyword_cover
         resume_intelligence,
     )
     body = ai.ResumeAnalysisIn(
+        resume_id=uuid4(),
+        request_id=uuid4(),
         resume={
             "personal": {"name": "Ari", "email": "ari@example.com"},
             "summary": "Experienced Python developer",
@@ -68,7 +71,7 @@ def test_resume_analysis_endpoint_returns_grounded_suggestions_and_keyword_cover
         job_description="Python and Kubernetes experience preferred.",
     )
 
-    report = ai.analyze_resume(body, SimpleNamespace(id="owner"))
+    report = ai._build_resume_report(body)
 
     assert report["ok"] is True
     assert report["score"] == 40
@@ -81,14 +84,14 @@ def test_resume_analysis_endpoint_returns_grounded_suggestions_and_keyword_cover
 
 def test_resume_analysis_rejects_oversized_resume_payload():
     with pytest.raises(ValidationError):
-        ai.ResumeAnalysisIn(resume={"summary": "x" * 30001})
+        ai.ResumeAnalysisIn(resume_id=uuid4(), request_id=uuid4(), resume={"summary": "x" * 30001})
 
 
 def test_resume_analysis_rejects_job_fields_over_their_limits():
     with pytest.raises(ValidationError):
-        ai.ResumeAnalysisIn(resume={}, job_description="x" * 8001)
+        ai.ResumeAnalysisIn(resume_id=uuid4(), request_id=uuid4(), resume={}, job_description="x" * 8001)
     with pytest.raises(ValidationError):
-        ai.ResumeAnalysisIn(resume={}, role="x" * 161)
+        ai.ResumeAnalysisIn(resume_id=uuid4(), request_id=uuid4(), resume={}, role="x" * 161)
 
 
 def test_resume_structure_checks_report_missing_sections_without_claiming_ats_score():

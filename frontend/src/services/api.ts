@@ -37,6 +37,10 @@ export class ApiError extends Error {
   }
 }
 
+export function retryTransientApiRequest(failureCount: number, error: unknown): boolean {
+  return failureCount < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
 const FRIENDLY: Record<number, string> = {
   400: "That request couldn't be processed.",
   401: "Please sign in again.",

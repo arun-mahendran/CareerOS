@@ -21,6 +21,23 @@ Edit `.env`: `DATABASE_URL`, a long random `JWT_SECRET_KEY` (32+ chars), `GEMINI
 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 `.env` is git-ignored — never commit it.
 
+### Subscriptions and Razorpay
+
+The free analysis allowance and Premium monthly price are backend-owned settings:
+
+- `FREE_RESUME_ANALYSIS_CREDITS` (default `3`)
+- `PREMIUM_MONTHLY_PRICE_PAISE` (default `9900`, i.e. ₹99)
+- `RAZORPAY_KEY_ID`
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+
+Set all three Razorpay values on the API server to enable checkout. Without them, the plan and usage
+screens remain available, but order creation and verification fail closed; no payment is simulated.
+Configure the Razorpay webhook URL as `https://<api-host>/api/v1/subscription/webhooks/razorpay` and
+subscribe to `payment.captured`. Premium orders are monthly payments verified against Razorpay on the
+server. Renewal is user-initiated; cancellation stops renewal while preserving access to the recorded
+expiry date.
+
 ### Google sign-in (local)
 Google Cloud Console → APIs & Services → Credentials → your **OAuth client ID (Web application)**:
 - Authorized JavaScript origins: `http://localhost:8080`
@@ -56,9 +73,20 @@ Password reset emails use SMTP_* settings; without SMTP in development the link 
 — GET (list, `eq.<col>`, `order`, `limit`), POST (create), PUT (upsert), PATCH (update), DELETE.
 The owner is always the signed-in user; client-sent `user_id` is ignored.
 
-## AI
-`POST /ai/interview/feedback`, `/ai/interview/model-answer`, `/ai/resume/improve` (signed-in only, timeout via
-`AI_TIMEOUT_SECONDS`). If Gemini isn't configured or fails, the response is `{"ok": false, "error": ...}` — no fake output.
+## AI and subscription usage
+
+`POST /api/v1/ai/resume/analyze` requires an owned `resume_id` and unique `request_id`. It reserves a free
+analysis transactionally, consumes a credit only after a successful result, and persists the report so
+reopening it with `GET /api/v1/ai/resume/{resume_id}/analysis/latest` does not use another credit.
+`GET /api/v1/subscription/status`, `/usage`, `/plans`, and `/payments` expose account-owned status,
+analysis history, configured plans, and verified transactions. Checkout uses
+`POST /api/v1/subscription/payments/order` and `/payments/verify`; the signed Razorpay webhook endpoint
+is `/api/v1/subscription/webhooks/razorpay`. `POST /api/v1/subscription/cancel` cancels renewal.
+
+Resume wording enhancement, AI job-specific tailoring, and AI skill-gap actions require active Premium.
+The resume analysis endpoint remains available to free users while credits remain. Other signed-in AI
+interview endpoints use the existing behavior. If Gemini isn't configured or fails, the response is
+`{"ok": false, "error": ...}` — no fake output.
 
 ## Errors
 Every error is `{"error": {"status", "message", "details?"}}`. Internal errors are logged, never returned.

@@ -12,6 +12,10 @@ router = APIRouter(prefix="/skill-gaps", tags=["Skill Gap"])
 
 @router.post("/analyze", response_model=SkillGapOut, status_code=status.HTTP_201_CREATED)
 def analyze(body: SkillGapAnalyzeIn, user: CurrentUser, db: DB):
+    if body.use_ai_actions:
+        from app.services.subscription_service import require_premium
+
+        require_premium(db, user.id)
     gap = skill_service.analyze(db, user.id, body.target_type, body.target_role, body.job_id)
     from app.models import ActivityEvent
     db.add(ActivityEvent(user_id=user.id, kind="SKILL_GAP_ANALYZED", ref_id=gap.id))

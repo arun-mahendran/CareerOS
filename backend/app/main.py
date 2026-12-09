@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
-from app.routers import ai, data, admin, admin_analytics, analytics, applications, auth, companies, interviews, jobs, notifications, resumes, roadmap, skills, users
+from app.routers import ai, data, admin, admin_analytics, analytics, applications, auth, companies, interviews, jobs, notifications, resumes, roadmap, skills, subscription, users
 
 log = logging.getLogger("careeros")
 settings = get_settings()
@@ -18,7 +18,7 @@ app = FastAPI(
     docs_url="/docs",
     openapi_tags=[{"name": n} for n in (
         "Authentication", "Users", "Jobs", "Companies", "Skill Gap", "Roadmap", "Resources", "Resumes",
-        "Interviews", "Applications", "Calendar", "Notifications", "Analytics", "Admin")],
+        "Interviews", "Applications", "Calendar", "Notifications", "Analytics", "Subscription", "Admin")],
 )
 
 app.add_middleware(
@@ -69,7 +69,8 @@ async def unhandled(_: Request, exc: Exception):
 
 for r in (auth.router, users.router, jobs.router, jobs.opportunities, companies.router, skills.router, roadmap.router, roadmap.resources,
           resumes.router, interviews.router, applications.router, notifications.router, notifications.calendar,
-          analytics.router, analytics.dashboard, admin.router, admin_analytics.router, data.router, ai.router):
+          analytics.router, analytics.dashboard, admin.router, admin_analytics.router, data.router, ai.router,
+          subscription.router):
     app.include_router(r, prefix="/api/v1")
 
 

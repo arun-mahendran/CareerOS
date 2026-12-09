@@ -8,7 +8,7 @@ from the session, never from the request body.
 from datetime import date, datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, UniqueConstraint, func,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, SmallInteger, String, Text, UniqueConstraint, func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,7 +29,7 @@ class ResumeDocument(Base):
     target_role: Mapped[str | None] = mapped_column(String(160))
     template: Mapped[str] = mapped_column(String(40), default="ats", nullable=False)
     target_job_id: Mapped[str | None] = mapped_column(String(120))
-    data: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    data: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"), default=dict, nullable=False)
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
 

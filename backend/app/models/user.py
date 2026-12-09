@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -120,8 +120,18 @@ class ConnectedAccount(Base, TimestampMixin):
 
 class Subscription(Base, TimestampMixin):
     __tablename__ = "subscriptions"
+    __table_args__ = (
+        CheckConstraint(
+            "free_analyses_total >= 0 AND free_analyses_used >= 0 AND free_analyses_reserved >= 0 "
+            "AND free_analyses_used + free_analyses_reserved <= free_analyses_total",
+            name="ck_subscriptions_free_analysis_counts",
+        ),
+    )
     id: Mapped[str] = uuid_pk()
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     plan: Mapped[str] = mapped_column(String(40), default="FREE")
     status: Mapped[str] = mapped_column(String(40), default="ACTIVE")
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    free_analyses_total: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    free_analyses_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    free_analyses_reserved: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

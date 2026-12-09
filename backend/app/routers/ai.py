@@ -7,12 +7,16 @@ A failure is never replaced by made-up feedback.
 import json
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.routers import CurrentUser
+from app.models import ResumeAnalysisUsage, ResumeDocument
+from app.routers import CurrentUser, DB
+from app.services import analysis_usage_service
 from app.services import ai_service
 
 router = APIRouter(prefix="/ai", tags=["AI"])
@@ -44,6 +48,8 @@ class WordingIn(BaseModel):
 
 
 class ResumeAnalysisIn(BaseModel):
+    resume_id: UUID
+    request_id: UUID
     resume: dict[str, Any]
     role: str | None = Field(default=None, max_length=160)
     job_description: str | None = Field(default=None, max_length=8000)
@@ -116,7 +122,11 @@ def interview_model_answer(body: InterviewIn, _: CurrentUser):
 
 
 @router.post("/resume/improve")
-def improve_wording(body: WordingIn, _: CurrentUser):
+def improve_wording(body: WordingIn, user: CurrentUser, db: DB):
+    from app.services.subscription_service import require_premium
+
+    require_premium(db, user.id)
+
     def go():
         data = _run(f"{WORDING}\nType: {body.kind}\n" + (f"Target role: {body.role}\n" if body.role else "") +
                     f'Text:\n{body.text}\n\nReturn {{"text": string}}.')
@@ -125,8 +135,7 @@ def improve_wording(body: WordingIn, _: CurrentUser):
     return _safe(go)
 
 
-@router.post("/resume/analyze")
-def analyze_resume(body: ResumeAnalysisIn, _: CurrentUser):
+def _build_resume_report(body: ResumeAnalysisIn) -> dict:
     resume = body.resume
     metrics = ai_service.resume_structure_checks(resume)
     personal = resume.get("personal") if isinstance(resume.get("personal"), dict) else {}
@@ -201,3 +210,86 @@ def analyze_resume(body: ResumeAnalysisIn, _: CurrentUser):
         }
 
     return _safe(go)
+
+
+def _analysis_payload(usage: ResumeAnalysisUsage) -> dict:
+    return {
+        **(usage.result or {}),
+        "analysis_id": usage.id,
+        "created_at": usage.created_at,
+        "credit_consumed": usage.credit_consumed,
+    }
+
+
+@router.post("/resume/analyze")
+def analyze_resume(body: ResumeAnalysisIn, user: CurrentUser, db: DB):
+    resume = db.scalar(
+        select(ResumeDocument).where(
+            ResumeDocument.id == str(body.resume_id),
+            ResumeDocument.user_id == user.id,
+        )
+    )
+    if resume is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Resume not found.")
+    analysis_body = ResumeAnalysisIn.model_validate({
+        **body.model_dump(),
+        "resume": resume.data,
+    })
+
+    usage, reused = analysis_usage_service.reserve_analysis(
+        db,
+        user_id=user.id,
+        resume_id=resume.id,
+        request_id=str(body.request_id),
+    )
+    if reused:
+        return _analysis_payload(usage)
+
+    try:
+        result = _build_resume_report(analysis_body)
+        if not result.get("ok"):
+            analysis_usage_service.fail_analysis(db, usage.id)
+            return result
+        usage = analysis_usage_service.complete_analysis(db, usage.id, result)
+        return _analysis_payload(usage)
+    except Exception:
+        db.rollback()
+        analysis_usage_service.fail_analysis(db, usage.id)
+        raise
+
+
+@router.get("/resume/{resume_id}/analysis/latest")
+def latest_resume_analysis(resume_id: UUID, user: CurrentUser, db: DB):
+    resume = db.scalar(
+        select(ResumeDocument).where(
+            ResumeDocument.id == str(resume_id),
+            ResumeDocument.user_id == user.id,
+        )
+    )
+    if resume is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Resume not found.")
+    usage = db.scalar(
+        select(ResumeAnalysisUsage)
+        .where(
+            ResumeAnalysisUsage.user_id == user.id,
+            ResumeAnalysisUsage.resume_id == resume.id,
+            ResumeAnalysisUsage.status == "SUCCEEDED",
+        )
+        .order_by(ResumeAnalysisUsage.created_at.desc())
+        .limit(1)
+    )
+    return {"analysis": _analysis_payload(usage) if usage else None}
+
+
+@router.get("/resume/analysis/{analysis_id}")
+def get_resume_analysis(analysis_id: UUID, user: CurrentUser, db: DB):
+    usage = db.scalar(
+        select(ResumeAnalysisUsage).where(
+            ResumeAnalysisUsage.id == str(analysis_id),
+            ResumeAnalysisUsage.user_id == user.id,
+            ResumeAnalysisUsage.status == "SUCCEEDED",
+        )
+    )
+    if usage is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Analysis not found.")
+    return _analysis_payload(usage)

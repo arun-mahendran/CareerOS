@@ -48,7 +48,7 @@ def _new_candidate(db: Session, email: str, name: str, password_hash: str, avata
     user.profile = Profile(full_name=name.strip()[:160], avatar_url=avatar)
     db.add(user)
     db.flush()
-    db.add(Subscription(user_id=user.id))
+    db.add(Subscription(user_id=user.id, free_analyses_total=get_settings().FREE_RESUME_ANALYSIS_CREDITS))
     db.add(Notification(user_id=user.id, type="SYSTEM", title="Welcome to CareerOS",
                         body="Set your target role to personalize your journey.", link="/profile"))
     return user

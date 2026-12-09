@@ -10,6 +10,11 @@ import {
 } from "@/lib/resume/analysis";
 import { atsReadiness, emptyResume } from "@/lib/resume/model";
 import {
+  buildResumeVersionHistory,
+  nextResumeVersion,
+  resumeVersionTitle,
+} from "@/lib/resume/versions";
+import {
   paginateResumeContent,
   RESUME_PAGE_HEIGHT,
   type MeasuredResumeBlock,
@@ -34,6 +39,36 @@ const measurements = (heights: number[]): ResumeMeasurements => ({
       blocks: measuredBlocks(heights),
     },
   ],
+});
+
+describe("resume version history", () => {
+  it("numbers duplicate stored versions chronologically and allocates the next family version", () => {
+    const records = [
+      {
+        id: "latest",
+        title: "Resume · v2",
+        updated_at: "2026-03-03",
+        data: { studio: { sourceResumeId: "source", version: 2 } },
+      },
+      { id: "source", title: "Resume", updated_at: "2026-03-01", data: null },
+      {
+        id: "earlier",
+        title: "Resume · v2",
+        updated_at: "2026-03-02",
+        data: { studio: { sourceResumeId: "source", version: 2 } },
+      },
+    ];
+
+    const history = buildResumeVersionHistory(records, "source");
+
+    expect(history.map(({ record, version }) => [record.id, version])).toEqual([
+      ["source", null],
+      ["earlier", 2],
+      ["latest", 3],
+    ]);
+    expect(nextResumeVersion(history)).toBe(4);
+    expect(resumeVersionTitle("Resume · v2", 3)).toBe("Resume · v3");
+  });
 });
 
 describe("atsReadiness", () => {

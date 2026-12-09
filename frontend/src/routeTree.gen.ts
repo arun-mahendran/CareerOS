@@ -41,6 +41,7 @@ import { Route as AuthenticatedJobsIndexRouteImport } from './routes/_authentica
 import { Route as AuthenticatedJobsJobIdRouteImport } from './routes/_authenticated/jobs.$jobId'
 import { Route as AuthenticatedAdminCompaniesIndexRouteImport } from './routes/_authenticated/admin.companies.index'
 import { Route as AuthenticatedAdminCompaniesCompanyIdRouteImport } from './routes/_authenticated/admin.companies.$companyId'
+import { Route as AuthenticatedPremiumPaymentStatusTransactionIdRouteImport } from './routes/_authenticated/premium.payment-status.$transactionId'
 import { Route as AuthenticatedResumesOptimizerResumeIdRouteImport } from './routes/_authenticated/resumes.optimizer.$resumeId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -211,6 +212,12 @@ const AuthenticatedAdminCompaniesCompanyIdRoute =
     path: '/companies/$companyId',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedPremiumPaymentStatusTransactionIdRoute =
+  AuthenticatedPremiumPaymentStatusTransactionIdRouteImport.update({
+    id: '/payment-status/$transactionId',
+    path: '/payment-status/$transactionId',
+    getParentRoute: () => AuthenticatedPremiumRoute,
+  } as any)
 const AuthenticatedResumesOptimizerResumeIdRoute =
   AuthenticatedResumesOptimizerResumeIdRouteImport.update({
     id: '/optimizer/$resumeId',
@@ -231,7 +238,7 @@ export interface FileRoutesByFullPath {
   '/interviews': typeof AuthenticatedInterviewsRoute
   '/learning': typeof AuthenticatedLearningRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
-  '/premium': typeof AuthenticatedPremiumRoute
+  '/premium': typeof AuthenticatedPremiumRouteWithChildren
   '/profile': typeof AuthenticatedProfileRoute
   '/resumes': typeof AuthenticatedResumesRouteWithChildren
   '/roadmap': typeof AuthenticatedRoadmapRoute
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/jobs/': typeof AuthenticatedJobsIndexRoute
   '/admin/companies/$companyId': typeof AuthenticatedAdminCompaniesCompanyIdRoute
+  '/premium/payment-status/$transactionId': typeof AuthenticatedPremiumPaymentStatusTransactionIdRoute
   '/resumes/optimizer/$resumeId': typeof AuthenticatedResumesOptimizerResumeIdRoute
   '/admin/companies/': typeof AuthenticatedAdminCompaniesIndexRoute
 }
@@ -264,7 +272,7 @@ export interface FileRoutesByTo {
   '/interviews': typeof AuthenticatedInterviewsRoute
   '/learning': typeof AuthenticatedLearningRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
-  '/premium': typeof AuthenticatedPremiumRoute
+  '/premium': typeof AuthenticatedPremiumRouteWithChildren
   '/profile': typeof AuthenticatedProfileRoute
   '/resumes': typeof AuthenticatedResumesRouteWithChildren
   '/roadmap': typeof AuthenticatedRoadmapRoute
@@ -282,6 +290,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/jobs': typeof AuthenticatedJobsIndexRoute
   '/admin/companies/$companyId': typeof AuthenticatedAdminCompaniesCompanyIdRoute
+  '/premium/payment-status/$transactionId': typeof AuthenticatedPremiumPaymentStatusTransactionIdRoute
   '/resumes/optimizer/$resumeId': typeof AuthenticatedResumesOptimizerResumeIdRoute
   '/admin/companies': typeof AuthenticatedAdminCompaniesIndexRoute
 }
@@ -300,7 +309,7 @@ export interface FileRoutesById {
   '/_authenticated/interviews': typeof AuthenticatedInterviewsRoute
   '/_authenticated/learning': typeof AuthenticatedLearningRoute
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
-  '/_authenticated/premium': typeof AuthenticatedPremiumRoute
+  '/_authenticated/premium': typeof AuthenticatedPremiumRouteWithChildren
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/resumes': typeof AuthenticatedResumesRouteWithChildren
   '/_authenticated/roadmap': typeof AuthenticatedRoadmapRoute
@@ -318,6 +327,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
   '/_authenticated/admin/companies/$companyId': typeof AuthenticatedAdminCompaniesCompanyIdRoute
+  '/_authenticated/premium/payment-status/$transactionId': typeof AuthenticatedPremiumPaymentStatusTransactionIdRoute
   '/_authenticated/resumes/optimizer/$resumeId': typeof AuthenticatedResumesOptimizerResumeIdRoute
   '/_authenticated/admin/companies/': typeof AuthenticatedAdminCompaniesIndexRoute
 }
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/jobs/'
     | '/admin/companies/$companyId'
+    | '/premium/payment-status/$transactionId'
     | '/resumes/optimizer/$resumeId'
     | '/admin/companies/'
   fileRoutesByTo: FileRoutesByTo
@@ -387,6 +398,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/jobs'
     | '/admin/companies/$companyId'
+    | '/premium/payment-status/$transactionId'
     | '/resumes/optimizer/$resumeId'
     | '/admin/companies'
   id:
@@ -422,6 +434,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/'
     | '/_authenticated/jobs/'
     | '/_authenticated/admin/companies/$companyId'
+    | '/_authenticated/premium/payment-status/$transactionId'
     | '/_authenticated/resumes/optimizer/$resumeId'
     | '/_authenticated/admin/companies/'
   fileRoutesById: FileRoutesById
@@ -659,6 +672,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminCompaniesCompanyIdRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/premium/payment-status/$transactionId': {
+      id: '/_authenticated/premium/payment-status/$transactionId'
+      path: '/payment-status/$transactionId'
+      fullPath: '/premium/payment-status/$transactionId'
+      preLoaderRoute: typeof AuthenticatedPremiumPaymentStatusTransactionIdRouteImport
+      parentRoute: typeof AuthenticatedPremiumRoute
+    }
     '/_authenticated/resumes/optimizer/$resumeId': {
       id: '/_authenticated/resumes/optimizer/$resumeId'
       path: '/optimizer/$resumeId'
@@ -701,6 +721,18 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
 const AuthenticatedAdminRouteWithChildren =
   AuthenticatedAdminRoute._addFileChildren(AuthenticatedAdminRouteChildren)
 
+interface AuthenticatedPremiumRouteChildren {
+  AuthenticatedPremiumPaymentStatusTransactionIdRoute: typeof AuthenticatedPremiumPaymentStatusTransactionIdRoute
+}
+
+const AuthenticatedPremiumRouteChildren: AuthenticatedPremiumRouteChildren = {
+  AuthenticatedPremiumPaymentStatusTransactionIdRoute:
+    AuthenticatedPremiumPaymentStatusTransactionIdRoute,
+}
+
+const AuthenticatedPremiumRouteWithChildren =
+  AuthenticatedPremiumRoute._addFileChildren(AuthenticatedPremiumRouteChildren)
+
 interface AuthenticatedResumesRouteChildren {
   AuthenticatedResumesOptimizerResumeIdRoute: typeof AuthenticatedResumesOptimizerResumeIdRoute
 }
@@ -723,7 +755,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInterviewsRoute: typeof AuthenticatedInterviewsRoute
   AuthenticatedLearningRoute: typeof AuthenticatedLearningRoute
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
-  AuthenticatedPremiumRoute: typeof AuthenticatedPremiumRoute
+  AuthenticatedPremiumRoute: typeof AuthenticatedPremiumRouteWithChildren
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedResumesRoute: typeof AuthenticatedResumesRouteWithChildren
   AuthenticatedRoadmapRoute: typeof AuthenticatedRoadmapRoute
@@ -743,7 +775,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInterviewsRoute: AuthenticatedInterviewsRoute,
   AuthenticatedLearningRoute: AuthenticatedLearningRoute,
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
-  AuthenticatedPremiumRoute: AuthenticatedPremiumRoute,
+  AuthenticatedPremiumRoute: AuthenticatedPremiumRouteWithChildren,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedResumesRoute: AuthenticatedResumesRouteWithChildren,
   AuthenticatedRoadmapRoute: AuthenticatedRoadmapRoute,

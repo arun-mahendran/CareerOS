@@ -43,6 +43,9 @@ def delete(resume_id: str, user: CurrentUser, db: DB):
 @router.post("/{resume_id}/tailor", response_model=SuggestionsOut)
 def tailor(resume_id: str, body: TailorIn, user: CurrentUser, db: DB):
     """Returns editable suggestions. Nothing is saved until the user PUTs an edited version."""
+    from app.services.subscription_service import require_premium
+
+    require_premium(db, user.id)
     r = get_owned(db, Resume, resume_id, user.id)
     v = resume_service.latest(r)
     s = ai_service.resume_suggestions(resume_service.candidate_facts(db, user.id), v.sections if v else [],
