@@ -15,28 +15,36 @@ CREATE DATABASE careeros_db ENCODING 'UTF8';
 ## 2. Configure
 ```powershell
 cd backend
-copy .env.example .env
+notepad .env
 ```
-Edit `.env`: `DATABASE_URL`, a long random `JWT_SECRET_KEY` (32+ chars), `GEMINI_API_KEY`,
-`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+Create/edit `.env` with `DATABASE_URL`, a long random `JWT_SECRET_KEY` (32+ characters), `GEMINI_API_KEY`,
+`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+For Test Mode checkout, also set the Test Mode `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
 `.env` is git-ignored — never commit it.
 
 ### Subscriptions and Razorpay
 
-The free analysis allowance and Premium monthly price are backend-owned settings:
+The free analysis allowance is backend-owned (`FREE_RESUME_ANALYSIS_CREDITS`, default `3`). Premium costs a fixed INR 99 for one month of access and is a one-time payment with no automatic renewal.
 
 - `FREE_RESUME_ANALYSIS_CREDITS` (default `3`)
-- `PREMIUM_MONTHLY_PRICE_PAISE` (default `9900`, i.e. ₹99)
 - `RAZORPAY_KEY_ID`
 - `RAZORPAY_KEY_SECRET`
-- `RAZORPAY_WEBHOOK_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET` (optional; required only for webhooks)
 
-Set all three Razorpay values on the API server to enable checkout. Without them, the plan and usage
-screens remain available, but order creation and verification fail closed; no payment is simulated.
-Configure the Razorpay webhook URL as `https://<api-host>/api/v1/subscription/webhooks/razorpay` and
-subscribe to `payment.captured`. Premium orders are monthly payments verified against Razorpay on the
-server. Renewal is user-initiated; cancellation stops renewal while preserving access to the recorded
-expiry date.
+Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` on the API server to enable checkout. Never put the
+secret in frontend settings. Without these keys, the plan and usage screens remain available, but
+order creation and verification fail closed; no payment is simulated.
+The webhook secret is only needed if you configure the optional webhook URL
+`https://<api-host>/api/v1/subscription/webhooks/razorpay` for `payment.captured` events.
+
+For local Test Mode, create Test Mode API keys in the Razorpay Dashboard and set them in the backend
+`.env`; do not use Live Mode keys. Start PostgreSQL and the backend using the steps below, then start
+the frontend with `VITE_API_URL=http://localhost:8000/api/v1`. Sign in, open **Premium**, and choose
+**Upgrade to Premium**. To test successful checkout, select UPI and use `success@razorpay`; for a
+failed payment use `failure@razorpay`. To test cancellation, close the Razorpay Checkout modal before
+completing payment. CareerOS confirms payment server-side before granting Premium. Each successful
+INR 99 payment grants one month of Premium; users must manually pay again to extend access. See the
+[Razorpay Test UPI ID documentation](https://razorpay.com/docs/payments/payments/test-upi-details/).
 
 ### Google sign-in (local)
 Google Cloud Console → APIs & Services → Credentials → your **OAuth client ID (Web application)**:

@@ -21,6 +21,7 @@ function PaymentStatusPage() {
   const payment = paymentQuery.data;
   const succeeded = payment?.status === "SUCCEEDED";
   const failed = payment?.status === "FAILED";
+  const cancelled = payment?.failure_reason === "checkout_cancelled";
 
   return (
     <>
@@ -54,14 +55,18 @@ function PaymentStatusPage() {
                   {succeeded
                     ? "Payment verified"
                     : failed
-                      ? "Payment not completed"
+                      ? cancelled
+                        ? "Checkout cancelled"
+                        : "Payment not completed"
                       : "Payment confirmation pending"}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {succeeded
                     ? "CareerOS has confirmed this transaction and activated Premium."
                     : failed
-                      ? "No Premium access was activated for this transaction."
+                      ? cancelled
+                        ? "No Premium access was activated. If you completed a payment before closing checkout, contact support with this transaction ID."
+                        : "No Premium access was activated for this transaction."
                       : "We are waiting for confirmation from the payment provider. This page will refresh automatically."}
                 </p>
               </div>

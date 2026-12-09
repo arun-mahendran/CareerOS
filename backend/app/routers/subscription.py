@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -18,6 +19,7 @@ from app.services.subscription_service import (
     cleanup_expired_analysis_reservations,
     get_or_create_subscription,
     is_premium_active,
+    PREMIUM_PRICE_PAISE,
     plan_payload,
     status_payload,
 )
@@ -39,6 +41,7 @@ class VerifyPaymentIn(BaseModel):
 
 class PaymentFailureIn(BaseModel):
     transaction_id: UUID
+    reason: Literal["failed", "cancelled"] = "failed"
 
 
 def _transaction_out(transaction: PaymentTransaction) -> dict:
@@ -51,6 +54,7 @@ def _transaction_out(transaction: PaymentTransaction) -> dict:
         "provider_order_id": transaction.provider_order_id,
         "provider_payment_id": transaction.provider_payment_id,
         "status": transaction.status,
+        "failure_reason": transaction.failure_reason,
         "created_at": transaction.created_at,
         "updated_at": transaction.updated_at,
     }
@@ -199,6 +203,8 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
     )
     if existing:
         if existing.status == "PENDING" and existing.provider_order_id:
+            if existing.amount_paise != PREMIUM_PRICE_PAISE or existing.currency != "INR":
+                raise HTTPException(status.HTTP_409_CONFLICT, "This checkout order does not match the current plan.")
             return {
                 **_transaction_out(existing),
                 "key_id": settings.RAZORPAY_KEY_ID,
@@ -209,7 +215,7 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
         id=str(uuid4()),
         user_id=user.id,
         plan="PREMIUM",
-        amount_paise=settings.PREMIUM_MONTHLY_PRICE_PAISE,
+        amount_paise=PREMIUM_PRICE_PAISE,
         currency="INR",
         provider="razorpay",
         idempotency_key=str(body.idempotency_key),
@@ -227,6 +233,8 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
             )
         )
         if existing and existing.status == "PENDING" and existing.provider_order_id:
+            if existing.amount_paise != PREMIUM_PRICE_PAISE or existing.currency != "INR":
+                raise HTTPException(status.HTTP_409_CONFLICT, "This checkout order does not match the current plan.")
             return {
                 **_transaction_out(existing),
                 "key_id": settings.RAZORPAY_KEY_ID,
@@ -320,7 +328,7 @@ def mark_payment_failed(body: PaymentFailureIn, user: CurrentUser, db: DB):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Payment transaction not found.")
     if transaction.status == "PENDING":
         transaction.status = "FAILED"
-        transaction.failure_reason = "checkout_failed"
+        transaction.failure_reason = f"checkout_{body.reason}"
         db.commit()
     return _transaction_out(transaction)
 
@@ -344,7 +352,7 @@ async def razorpay_webhook(
     x_razorpay_event_id: str | None = Header(default=None),
 ):
     settings = get_settings()
-    if not settings.razorpay_enabled:
+    if not settings.razorpay_webhook_enabled:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Payment webhooks are not configured.")
     raw_body = await request.body()
     if len(raw_body) > 1_000_000:

@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.models import ResumeAnalysisUsage, Subscription
 
+PREMIUM_PRICE_PAISE = 9900
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -154,7 +156,7 @@ def plan_payload(settings: Settings | None = None) -> list[dict]:
         {
             "id": "PREMIUM",
             "name": "Premium",
-            "price_paise": config.PREMIUM_MONTHLY_PRICE_PAISE,
+            "price_paise": PREMIUM_PRICE_PAISE,
             "currency": "INR",
             "billing_interval": "month",
             "analysis_limit": None,

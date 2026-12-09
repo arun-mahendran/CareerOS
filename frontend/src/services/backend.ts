@@ -380,6 +380,7 @@ export type PaymentRecord = {
   provider_order_id: string | null;
   provider_payment_id: string | null;
   status: "PENDING" | "SUCCEEDED" | "FAILED" | string;
+  failure_reason?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -452,10 +453,10 @@ export const subscription = {
     razorpay_payment_id: string;
     razorpay_signature: string;
   }) => request<PaymentRecord>("/subscription/payments/verify", { method: "POST", body: d }),
-  paymentFailed: (transactionId: string) =>
+  paymentFailed: (transactionId: string, reason: "failed" | "cancelled" = "failed") =>
     request<PaymentRecord>("/subscription/payments/failure", {
       method: "POST",
-      body: { transaction_id: transactionId },
+      body: { transaction_id: transactionId, reason },
     }),
   cancel: () => request<SubscriptionStatus>("/subscription/cancel", { method: "POST" }),
 };

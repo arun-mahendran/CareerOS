@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Check, Loader2, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
@@ -82,7 +81,7 @@ async function runCheckout(order: PaymentRecord & { key_id: string }): Promise<P
       amount: order.amount_paise,
       currency: order.currency,
       name: "CareerOS",
-      description: "CareerOS Premium monthly plan",
+      description: "CareerOS Premium — one-time payment for one month",
       order_id: providerOrderId,
       handler: async (response) => {
         try {
@@ -103,11 +102,18 @@ async function runCheckout(order: PaymentRecord & { key_id: string }): Promise<P
         ondismiss: () => {
           if (!finished) {
             finished = true;
-            void subscription.paymentFailed(order.id).then(
-              () => reject(new Error("Checkout was closed before payment completed.")),
+            void subscription.paymentFailed(order.id, "cancelled").then(
               () =>
                 reject(
-                  new Error("Checkout was closed, but the payment status could not be refreshed."),
+                  new Error(
+                    "Checkout was cancelled. Premium was not activated; check payment history if you completed a payment.",
+                  ),
+                ),
+              () =>
+                reject(
+                  new Error(
+                    "Checkout was cancelled, but the payment status could not be refreshed.",
+                  ),
                 ),
             );
           }
@@ -118,12 +124,12 @@ async function runCheckout(order: PaymentRecord & { key_id: string }): Promise<P
       if (finished) return;
       finished = true;
       const message = response.error?.description || "Payment could not be completed.";
-      void subscription.paymentFailed(order.id).then(
-        () => reject(new Error(message)),
+      void subscription.paymentFailed(order.id, "failed").then(
+        () => reject(new Error(`Payment failed: ${message} Premium was not activated.`)),
         () =>
           reject(
             new Error(
-              `${message} The payment status could not be refreshed; please check your payment history.`,
+              `Payment failed: ${message} The payment status could not be refreshed; please check your payment history.`,
             ),
           ),
       );
@@ -143,7 +149,6 @@ function priceLabel(amountPaise: number, currency: string) {
 function Premium() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [cancelConfirm, setCancelConfirm] = useState(false);
   const statusQuery = useQuery({ ...subscriptionStatusQuery, enabled: USE_API });
   const plansQuery = useQuery({ ...subscriptionPlansQuery, enabled: USE_API });
   const paymentsQuery = useQuery({ ...subscriptionPaymentsQuery, enabled: USE_API });
@@ -166,17 +171,6 @@ function Premium() {
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Checkout could not be completed."),
   });
-  const cancel = useMutation({
-    mutationFn: subscription.cancel,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["subscription"] });
-      setCancelConfirm(false);
-      toast.success("Premium renewal cancelled. Your access remains active until the expiry date.");
-    },
-    onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Subscription could not be cancelled."),
-  });
-
   const status = statusQuery.data;
   const plans = plansQuery.data?.plans ?? [];
   const free = plans.find((plan) => plan.id === "FREE");
@@ -217,19 +211,9 @@ function Premium() {
               <p className="mt-1 text-sm text-muted-foreground">
                 Status: {status.subscription_status.toLowerCase()}
                 {status.current_period_end &&
-                  ` · ${status.subscription_status === "CANCELLED" ? "Access through" : "Renews or expires"} ${new Date(status.current_period_end).toLocaleDateString()}`}
+                  ` · Premium access through ${new Date(status.current_period_end).toLocaleDateString()}`}
               </p>
             </div>
-            {status.plan === "PREMIUM" && status.subscription_status === "ACTIVE" && (
-              <Button
-                variant="outline"
-                disabled={cancel.isPending}
-                onClick={() => setCancelConfirm(true)}
-              >
-                {cancel.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-                Cancel renewal
-              </Button>
-            )}
           </div>
           {status.plan === "FREE" && (
             <div className="mt-5 max-w-xl">
@@ -271,7 +255,9 @@ function Premium() {
               <h2 className="mt-1 font-display text-2xl font-bold">
                 {premium ? priceLabel(premium.price_paise, premium.currency) : "—"}
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">per month, billed monthly</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                One-time payment · one month of access · no automatic renewal
+              </p>
             </div>
             {status?.plan === "PREMIUM" ? (
               <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
@@ -305,7 +291,7 @@ function Premium() {
             onClick={() => checkout.mutate()}
           >
             {checkout.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-            {status?.plan === "PREMIUM" ? "Renew Premium" : "Upgrade to Premium"}
+            {status?.plan === "PREMIUM" ? "Extend Premium by one month" : "Upgrade to Premium"}
           </Button>
           {USE_API && plansQuery.data && !plansQuery.data.checkout_available && (
             <p className="mt-2 text-xs text-muted-foreground">
@@ -363,37 +349,6 @@ function Premium() {
           <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
         )}
       </section>
-
-      {cancelConfirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cancel-title"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
-        >
-          <div className="w-full max-w-md rounded-xl border bg-background p-6 shadow-lg">
-            <h2 id="cancel-title" className="font-semibold">
-              Cancel Premium renewal?
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Premium remains active until the current expiry date. No future renewal will be
-              scheduled.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setCancelConfirm(false)}>
-                Keep plan
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={cancel.isPending}
-                onClick={() => cancel.mutate()}
-              >
-                Cancel renewal
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }

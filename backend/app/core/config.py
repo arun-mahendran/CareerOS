@@ -19,7 +19,6 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: int = 30
     RESUME_ANALYSIS_TIMEOUT_SECONDS: int = Field(90, gt=0)
     FREE_RESUME_ANALYSIS_CREDITS: int = Field(3, ge=0)
-    PREMIUM_MONTHLY_PRICE_PAISE: int = Field(9900, gt=0)
     RAZORPAY_KEY_ID: str = ""
     RAZORPAY_KEY_SECRET: str = ""
     RAZORPAY_WEBHOOK_SECRET: str = ""
@@ -57,7 +56,11 @@ class Settings(BaseSettings):
 
     @property
     def razorpay_enabled(self) -> bool:
-        return bool(self.RAZORPAY_KEY_ID and self.RAZORPAY_KEY_SECRET and self.RAZORPAY_WEBHOOK_SECRET)
+        return bool(self.RAZORPAY_KEY_ID and self.RAZORPAY_KEY_SECRET)
+
+    @property
+    def razorpay_webhook_enabled(self) -> bool:
+        return bool(self.razorpay_enabled and self.RAZORPAY_WEBHOOK_SECRET)
 
     @property
     def is_production(self) -> bool:
