@@ -172,7 +172,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="mt-auto border-t pt-4">
-          <ProfileMenu name={name} initials={initials} signOut={signOut} collapsed={collapsed} />
+          <ProfileMenu
+            name={name}
+            initials={initials}
+            signOut={signOut}
+            collapsed={collapsed}
+            premium={isPremium}
+          />
         </div>
       </aside>
 
@@ -323,7 +329,7 @@ function ProfileMenu({
               <span className="relative inline-flex">
                 <Avatar
                   className={`${compact ? "size-8" : "size-9"} ${
-                    compact && premium
+                    premium
                       ? "ring-2 ring-amber-400 ring-offset-2 ring-offset-background shadow-[0_0_10px_rgba(251,191,36,0.55)]"
                       : ""
                   }`}
@@ -333,7 +339,7 @@ function ProfileMenu({
                     {initials}
                   </AvatarFallback>
                 </Avatar>
-                {compact && premium && (
+                {premium && (
                   <span className="absolute -right-1 -top-1 z-10 grid size-4 place-items-center rounded-full border border-background bg-amber-400 text-amber-950 shadow-sm">
                     <Crown className="size-2.5 fill-current" />
                   </span>
@@ -341,7 +347,15 @@ function ProfileMenu({
               </span>
               {!compact && !collapsed && (
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{name}</p>
+                  <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+                    <span className="min-w-0 truncate">{name}</span>
+                    {premium && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300/70 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300">
+                        <Sparkles className="size-2.5" />
+                        Premium
+                      </span>
+                    )}
+                  </p>
                   <p className="truncate text-xs text-muted-foreground">{profile?.target_role}</p>
                 </div>
               )}
