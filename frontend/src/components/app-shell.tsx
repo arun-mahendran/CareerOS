@@ -28,6 +28,7 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { Logo } from "@/components/brand";
+import { AiAssistantPanel } from "@/components/ai-assistant-panel";
 import { auth, USE_API } from "@/services/backend";
 import { profileQuery } from "@/lib/user-data";
 import { ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
@@ -93,6 +94,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const nav = admin ? ADMIN_NAV_ITEMS : NAV;
+  const pageContext =
+    pathname === "/profile"
+      ? "Profile"
+      : nav.find(({ to }) => pathname === to || pathname.startsWith(`${to}/`))?.label ?? "CareerOS";
   const name = admin ? "Admin" : profile?.full_name || profile?.email?.split("@")[0] || "";
   const initials = name.slice(0, 1).toUpperCase() || "?";
   const subscriptionQuery = useQuery({
@@ -250,13 +255,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Search className="size-4 shrink-0" />
               <span className="truncate">Search CareerOS...</span>
             </Link>
-            <button
-              type="button"
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted"
-            >
-              <Sparkles className="size-4 text-primary" />
-              <span className="whitespace-nowrap">Ask AI</span>
-            </button>
+            <AiAssistantPanel context={pageContext} name={name}>
+              <button
+                type="button"
+                aria-label="Open CareerOS AI assistant"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted"
+              >
+                <Sparkles className="size-4 text-primary" />
+                <span className="whitespace-nowrap">Ask AI</span>
+              </button>
+            </AiAssistantPanel>
             <Link
               to="/resumes"
               className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
