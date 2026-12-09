@@ -6,10 +6,10 @@ A failure is never replaced by made-up feedback.
 
 import json
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import get_settings
 from app.routers import CurrentUser
@@ -43,6 +43,19 @@ class WordingIn(BaseModel):
     role: str | None = Field(default=None, max_length=120)
 
 
+class ResumeAnalysisIn(BaseModel):
+    resume: dict[str, Any]
+    role: str | None = Field(default=None, max_length=160)
+    job_description: str | None = Field(default=None, max_length=8000)
+
+    @field_validator("resume")
+    @classmethod
+    def limit_resume_payload(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(value, ensure_ascii=True, separators=(",", ":"), default=str)) > 30000:
+            raise ValueError("Resume content must be 30,000 characters or fewer.")
+        return value
+
+
 def _run(prompt: str) -> dict:
     fut = _pool.submit(ai_service._json, prompt)  # grounding rules are prepended inside ai_service
     try:
@@ -52,6 +65,14 @@ def _run(prompt: str) -> dict:
     if not isinstance(data, dict):
         raise HTTPException(502, "The AI returned an unreadable response. Try again.")
     return data
+
+
+def _run_ai(fn, *args, timeout_seconds: int):
+    fut = _pool.submit(fn, *args, timeout_seconds=timeout_seconds)
+    try:
+        return fut.result(timeout=timeout_seconds + 5)
+    except FutureTimeout:
+        raise HTTPException(504, "The AI took too long to respond. Please try again.")
 
 
 def _safe(fn):
@@ -101,4 +122,82 @@ def improve_wording(body: WordingIn, _: CurrentUser):
                     f'Text:\n{body.text}\n\nReturn {{"text": string}}.')
         text = str(data.get("text", "")).strip()
         return {"ok": True, "text": text} if text else {"ok": False, "error": "No suggestion returned."}
+    return _safe(go)
+
+
+@router.post("/resume/analyze")
+def analyze_resume(body: ResumeAnalysisIn, _: CurrentUser):
+    resume = body.resume
+    metrics = ai_service.resume_structure_checks(resume)
+    personal = resume.get("personal") if isinstance(resume.get("personal"), dict) else {}
+    sections = [
+        {"type": "summary", "title": "Professional summary", "items": [{"text": resume.get("summary", "")}]},
+        {"type": "experience", "title": "Experience", "items": resume.get("experience", [])},
+        {"type": "projects", "title": "Projects", "items": resume.get("projects", [])},
+        {"type": "skills", "title": "Skills", "items": resume.get("skills", [])},
+        {"type": "education", "title": "Education", "items": resume.get("education", [])},
+        {"type": "certifications", "title": "Certifications", "items": resume.get("certifications", [])},
+        {"type": "achievements", "title": "Achievements", "items": resume.get("achievements", [])},
+    ]
+    facts = {
+        "personal": personal,
+        "summary": resume.get("summary", ""),
+        "experience": resume.get("experience", []),
+        "projects": resume.get("projects", []),
+        "skills": resume.get("skills", []),
+        "education": resume.get("education", []),
+        "certifications": resume.get("certifications", []),
+        "achievements": resume.get("achievements", []),
+    }
+    job = {"title": body.role, "requirements": body.job_description} if body.job_description else None
+
+    def go():
+        timeout = get_settings().RESUME_ANALYSIS_TIMEOUT_SECONDS
+        intelligence = _run_ai(
+            ai_service.resume_intelligence,
+            facts,
+            sections,
+            job,
+            timeout_seconds=timeout,
+        )
+        raw_keywords = intelligence["job_keywords"]
+        keywords = [
+            item.strip()
+            for item in raw_keywords[:50]
+            if isinstance(item, str) and item.strip()
+        ]
+        resume_text = json.dumps(facts, ensure_ascii=True, default=str).casefold()
+        covered = [keyword for keyword in keywords if keyword.casefold() in resume_text]
+        missing = [keyword for keyword in keywords if keyword.casefold() not in resume_text]
+        normalized = []
+        for suggestion in intelligence["suggestions"][:20]:
+            if not isinstance(suggestion, dict):
+                continue
+            original = suggestion.get("original")
+            suggested = suggestion.get("suggested")
+            if not isinstance(suggested, str) or not suggested.strip():
+                continue
+            normalized.append({
+                "section": str(suggestion.get("section", "Resume content"))[:80],
+                "original": original if isinstance(original, str) else "",
+                "suggested": suggested[:2000],
+                "reason": str(suggestion.get("reason", "Improves clarity and relevance."))[:500],
+            })
+        feedback = [
+            item.strip()[:500]
+            for item in intelligence["readability_feedback"][:10]
+            if isinstance(item, str) and item.strip()
+        ]
+        return {
+            "ok": True,
+            "score": metrics["score"],
+            "checks": metrics["checks"],
+            "suggestions": normalized,
+            "readability_feedback": feedback,
+            "covered_keywords": covered,
+            "missing_keywords": missing,
+            "job_description_provided": bool(body.job_description),
+            "note": "CareerOS structural readiness rubric only. It is not a score from an employer's ATS.",
+        }
+
     return _safe(go)

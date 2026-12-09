@@ -41,6 +41,7 @@ import { Route as AuthenticatedJobsIndexRouteImport } from './routes/_authentica
 import { Route as AuthenticatedJobsJobIdRouteImport } from './routes/_authenticated/jobs.$jobId'
 import { Route as AuthenticatedAdminCompaniesIndexRouteImport } from './routes/_authenticated/admin.companies.index'
 import { Route as AuthenticatedAdminCompaniesCompanyIdRouteImport } from './routes/_authenticated/admin.companies.$companyId'
+import { Route as AuthenticatedResumesOptimizerResumeIdRouteImport } from './routes/_authenticated/resumes.optimizer.$resumeId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -210,6 +211,12 @@ const AuthenticatedAdminCompaniesCompanyIdRoute =
     path: '/companies/$companyId',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedResumesOptimizerResumeIdRoute =
+  AuthenticatedResumesOptimizerResumeIdRouteImport.update({
+    id: '/optimizer/$resumeId',
+    path: '/optimizer/$resumeId',
+    getParentRoute: () => AuthenticatedResumesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -226,7 +233,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/premium': typeof AuthenticatedPremiumRoute
   '/profile': typeof AuthenticatedProfileRoute
-  '/resumes': typeof AuthenticatedResumesRoute
+  '/resumes': typeof AuthenticatedResumesRouteWithChildren
   '/roadmap': typeof AuthenticatedRoadmapRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/skills': typeof AuthenticatedSkillsRoute
@@ -242,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/jobs/': typeof AuthenticatedJobsIndexRoute
   '/admin/companies/$companyId': typeof AuthenticatedAdminCompaniesCompanyIdRoute
+  '/resumes/optimizer/$resumeId': typeof AuthenticatedResumesOptimizerResumeIdRoute
   '/admin/companies/': typeof AuthenticatedAdminCompaniesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -258,7 +266,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/premium': typeof AuthenticatedPremiumRoute
   '/profile': typeof AuthenticatedProfileRoute
-  '/resumes': typeof AuthenticatedResumesRoute
+  '/resumes': typeof AuthenticatedResumesRouteWithChildren
   '/roadmap': typeof AuthenticatedRoadmapRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/skills': typeof AuthenticatedSkillsRoute
@@ -274,6 +282,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/jobs': typeof AuthenticatedJobsIndexRoute
   '/admin/companies/$companyId': typeof AuthenticatedAdminCompaniesCompanyIdRoute
+  '/resumes/optimizer/$resumeId': typeof AuthenticatedResumesOptimizerResumeIdRoute
   '/admin/companies': typeof AuthenticatedAdminCompaniesIndexRoute
 }
 export interface FileRoutesById {
@@ -293,7 +302,7 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/premium': typeof AuthenticatedPremiumRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
-  '/_authenticated/resumes': typeof AuthenticatedResumesRoute
+  '/_authenticated/resumes': typeof AuthenticatedResumesRouteWithChildren
   '/_authenticated/roadmap': typeof AuthenticatedRoadmapRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/skills': typeof AuthenticatedSkillsRoute
@@ -309,6 +318,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
   '/_authenticated/admin/companies/$companyId': typeof AuthenticatedAdminCompaniesCompanyIdRoute
+  '/_authenticated/resumes/optimizer/$resumeId': typeof AuthenticatedResumesOptimizerResumeIdRoute
   '/_authenticated/admin/companies/': typeof AuthenticatedAdminCompaniesIndexRoute
 }
 export interface FileRouteTypes {
@@ -344,6 +354,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/jobs/'
     | '/admin/companies/$companyId'
+    | '/resumes/optimizer/$resumeId'
     | '/admin/companies/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/jobs'
     | '/admin/companies/$companyId'
+    | '/resumes/optimizer/$resumeId'
     | '/admin/companies'
   id:
     | '__root__'
@@ -410,6 +422,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/'
     | '/_authenticated/jobs/'
     | '/_authenticated/admin/companies/$companyId'
+    | '/_authenticated/resumes/optimizer/$resumeId'
     | '/_authenticated/admin/companies/'
   fileRoutesById: FileRoutesById
 }
@@ -646,6 +659,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminCompaniesCompanyIdRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/resumes/optimizer/$resumeId': {
+      id: '/_authenticated/resumes/optimizer/$resumeId'
+      path: '/optimizer/$resumeId'
+      fullPath: '/resumes/optimizer/$resumeId'
+      preLoaderRoute: typeof AuthenticatedResumesOptimizerResumeIdRouteImport
+      parentRoute: typeof AuthenticatedResumesRoute
+    }
   }
 }
 
@@ -681,6 +701,18 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
 const AuthenticatedAdminRouteWithChildren =
   AuthenticatedAdminRoute._addFileChildren(AuthenticatedAdminRouteChildren)
 
+interface AuthenticatedResumesRouteChildren {
+  AuthenticatedResumesOptimizerResumeIdRoute: typeof AuthenticatedResumesOptimizerResumeIdRoute
+}
+
+const AuthenticatedResumesRouteChildren: AuthenticatedResumesRouteChildren = {
+  AuthenticatedResumesOptimizerResumeIdRoute:
+    AuthenticatedResumesOptimizerResumeIdRoute,
+}
+
+const AuthenticatedResumesRouteWithChildren =
+  AuthenticatedResumesRoute._addFileChildren(AuthenticatedResumesRouteChildren)
+
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
@@ -693,7 +725,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPremiumRoute: typeof AuthenticatedPremiumRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
-  AuthenticatedResumesRoute: typeof AuthenticatedResumesRoute
+  AuthenticatedResumesRoute: typeof AuthenticatedResumesRouteWithChildren
   AuthenticatedRoadmapRoute: typeof AuthenticatedRoadmapRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedSkillsRoute: typeof AuthenticatedSkillsRoute
@@ -713,7 +745,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPremiumRoute: AuthenticatedPremiumRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
-  AuthenticatedResumesRoute: AuthenticatedResumesRoute,
+  AuthenticatedResumesRoute: AuthenticatedResumesRouteWithChildren,
   AuthenticatedRoadmapRoute: AuthenticatedRoadmapRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedSkillsRoute: AuthenticatedSkillsRoute,

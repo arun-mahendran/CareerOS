@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     AI_TIMEOUT_SECONDS: int = 30
+    RESUME_ANALYSIS_TIMEOUT_SECONDS: int = Field(90, gt=0)
 
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""

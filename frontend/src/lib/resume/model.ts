@@ -9,6 +9,7 @@ export type SkillGroup = { id: string; category: string; skills: string[] };
 export type Education = { id: string; degree: string; institution: string; field: string; start: string; end: string; grade: string };
 export type Certification = { id: string; name: string; issuer: string; date: string; url: string };
 export type Achievement = { id: string; title: string; issuer: string; date: string; description: string };
+export type ResumeStudioChange = { section: string; original: string; suggested: string; reason: string };
 
 export type SectionKey = "summary" | "experience" | "projects" | "skills" | "education" | "certifications" | "achievements";
 export type TemplateId = "ats" | "modern" | "fresher" | "minimal";
@@ -26,6 +27,7 @@ export type ResumeData = {
   hidden: SectionKey[];
   /** Entry ids left out of this version (e.g. when tailoring to a job). */
   exclude?: string[];
+  studio?: { sourceResumeId: string; previousResumeId: string; version: number; changes: ResumeStudioChange[] };
 };
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
@@ -139,6 +141,22 @@ export function qualityChecks(d: ResumeData) {
   if (emptyBullets) tips.push({ ok: false, text: "Describe what you did in each experience entry" });
   const score = Math.round((100 * tips.filter((t) => t.ok).length) / tips.length);
   return { tips, score };
+}
+
+/** Five explicit completeness checks shared with FastAPI; not a third-party ATS prediction. */
+export function atsReadiness(d: ResumeData) {
+  const hasExperience = d.experience.some((item) => item.title || item.company);
+  const hasProjects = d.projects.some((item) => item.name || item.description);
+  const hasEducation = d.education.some((item) => item.degree || item.institution);
+  const hasCertification = d.certifications.some((item) => item.name);
+  const checks = [
+    { criterion: "Contact details", passed: !!(d.personal.name && d.personal.email), points: 20 },
+    { criterion: "Professional summary", passed: d.summary.trim().length >= 80, points: 20 },
+    { criterion: "Experience or projects", passed: hasExperience || hasProjects, points: 20 },
+    { criterion: "Education", passed: hasEducation || hasCertification, points: 20 },
+    { criterion: "Skills", passed: d.skills.some((group) => group.skills.length > 0), points: 20 },
+  ];
+  return { score: checks.reduce((total, check) => total + (check.passed ? check.points : 0), 0), checks };
 }
 
 export function resumeText(d: ResumeData) {

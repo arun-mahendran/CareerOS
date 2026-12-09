@@ -48,14 +48,14 @@ function Dashboard() {
 
   return (
     <div className="space-y-8">
-      <section className="relative isolate flex min-h-[300px] items-center overflow-hidden rounded-2xl shadow-soft md:h-[300px]">
+      <section className="relative isolate flex min-h-[280px] items-center overflow-hidden rounded-2xl shadow-soft md:h-[280px]">
         <img src={bannerUrl} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[70%_center] animate-kenburns" />
         <div className="absolute inset-0 -z-10 bg-banner-overlay" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/25 via-transparent to-transparent md:hidden" />
-        <div className="max-w-2xl px-5 py-8 text-ink-foreground sm:px-8 md:px-10 md:py-8">
+        <div className="flex w-full max-w-2xl flex-col items-start px-5 py-6 text-left text-ink-foreground sm:px-8 md:px-10 md:py-6">
           <span className="inline-flex rounded-full border border-ink-foreground/25 bg-ink-foreground/10 px-3 py-1 text-xs backdrop-blur animate-rise">{first ? `Welcome back, ${first}` : "Your career journey starts here"}</span>
           <h1 className="mt-3 text-2xl font-bold leading-tight md:text-3xl animate-rise [animation-delay:100ms]">Find the right opportunities,<br /><span className="text-gradient">build the right skills.</span></h1>
-          <p className="mt-3 max-w-lg text-sm opacity-85 animate-rise [animation-delay:200ms]">Roles from real company portals, a personal roadmap, and every application in one place.</p>
+          <p className="mt-3 max-w-lg text-sm opacity-85 animate-rise [animation-delay:200ms]">Find jobs, improve your skills, prepare for interviews, and manage your applications — all in one place.</p>
           <div className="mt-5 flex flex-wrap gap-2.5 animate-rise [animation-delay:300ms]">
             <Link to="/jobs" className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-float"><Search className="size-4" /> Explore jobs</Link>
             <Link to="/roadmap" className="inline-flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-sm font-medium text-foreground transition hover:-translate-y-0.5"><MapIcon className="size-4" /> View my roadmap</Link>

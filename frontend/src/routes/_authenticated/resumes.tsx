@@ -1,9 +1,29 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, Copy, Download, Eye, FileDown, FileText, Loader2, MoreHorizontal, Pencil, Plus, Save, Target, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  CircleDashed,
+  Copy,
+  Download,
+  Eye,
+  FileDown,
+  FileText,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Save,
+  Sparkles,
+  Target,
+  Trash2,
+} from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,11 +31,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Editor, SectionOrder, STEP_SECTIONS } from "@/components/resume/editor";
 import { ResumePreview } from "@/components/resume/preview";
-import { ResumeDocument } from "@/components/resume/resume-document";
+import { ResumeDocument, RESUME_CSS } from "@/components/resume/resume-document";
+import { ResumeThumbnail } from "@/components/resume/thumbnail";
 import { inputCls } from "@/components/resume/fields";
 import { jobCatalogQuery } from "@/lib/job-catalog";
 import { profileQuery, savedJobsQuery } from "@/lib/user-data";
-import { emptyResume, jobAlignment, normalize, qualityChecks, sectionDone, TEMPLATES, type ResumeData, type TemplateId } from "@/lib/resume/model";
+import { atsReadiness, emptyResume, jobAlignment, normalize, qualityChecks, sectionDone, TEMPLATES, type ResumeData, type TemplateId } from "@/lib/resume/model";
 import { createResume, deleteResume, resumesQuery, saveResume, type ResumeRecord } from "@/lib/resume/service";
 import { exportDocx, exportPdf } from "@/lib/resume/export";
 import { cn } from "@/lib/utils";
@@ -32,6 +53,8 @@ const btnPrimary = "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.
 
 function ResumesPage() {
   const { id } = Route.useSearch();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (pathname.startsWith("/resumes/optimizer/")) return <Outlet />;
   return id ? <Workspace key={id} id={id} /> : <ResumeList />;
 }
 
@@ -44,9 +67,11 @@ function ResumeList() {
   const list = useQuery(resumesQuery);
   const catalog = useQuery(jobCatalogQuery);
   const jobs = catalog.data?.jobs ?? [];
+  const resumes = list.data ?? [];
   const [renaming, setRenaming] = useState<ResumeRecord | null>(null);
   const [deleting, setDeleting] = useState<ResumeRecord | null>(null);
   const open = (id: string) => navigate({ to: "/resumes", search: { id } });
+  const openOptimizer = (id: string) => navigate({ to: "/resumes/optimizer/$resumeId", params: { resumeId: id } });
 
   const create = useMutation({
     mutationFn: (r: Parameters<typeof createResume>[0]) => createResume(r),
@@ -57,54 +82,89 @@ function ResumeList() {
     const role = profile?.target_role ?? "";
     create.mutate({ title: role ? `${role} resume` : "My resume", target_role: role, template: "ats", data: emptyResume({ name: profile?.full_name ?? null, email: profile?.email ?? null, role }) });
   };
-
   return (
     <>
-      <PageHeader eyebrow="Resume builder" title="My resumes" sub="Keep one resume per target role, or tailor a copy to a specific job." right={<button onClick={newResume} disabled={create.isPending} className={btnPrimary}>{create.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} New resume</button>} />
+      <PageHeader eyebrow="Resume workspace" title="My Resumes" sub="Your role-specific documents, versions and recent work." right={<button onClick={newResume} disabled={create.isPending} className={btnPrimary}>{create.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} New resume</button>} />
+
+      <section id="my-resumes" aria-labelledby="my-resumes-heading" className="scroll-mt-24">
+        <style>{RESUME_CSS}</style>
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <h2 id="my-resumes-heading" className="sr-only">My Resumes</h2>
+          {resumes.length > 0 && <span className="text-xs text-muted-foreground">{resumes.length} saved</span>}
+        </div>
       {list.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-56 rounded-xl" />)}</div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-72 rounded-xl" />)}</div>
       ) : list.isError ? (
         <div className="flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"><AlertCircle className="size-4 text-destructive" /> Couldn't load your resumes. <button className="font-medium underline" onClick={() => list.refetch()}>Retry</button></div>
       ) : !list.data?.length ? (
-        <div className="mx-auto max-w-md rounded-2xl border bg-card p-10 text-center shadow-soft">
-          <span className="mx-auto grid size-12 place-items-center rounded-full bg-accent text-accent-foreground"><FileText className="size-5" /></span>
-          <p className="mt-4 font-semibold">No resumes yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">Start with your details from CareerOS and shape it section by section.</p>
-          <button onClick={newResume} className={cn(btnPrimary, "mt-5")}><Plus className="size-4" /> Create your first resume</button>
+        <div className="rounded-xl border border-dashed bg-card px-6 py-10 text-center">
+          <span className="mx-auto grid size-11 place-items-center rounded-full bg-accent text-accent-foreground"><FileText className="size-5" /></span>
+          <p className="mt-4 font-semibold">Your studio is ready</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Create your first resume from your CareerOS profile, then analyze and tailor it for the roles you want.</p>
+          <button onClick={newResume} disabled={create.isPending} className={cn(btnPrimary, "mt-5")}><Plus className="size-4" /> Create your first resume</button>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {list.data.map((r) => {
+          {resumes.map((r) => {
             const data = normalize(r.data, emptyResume());
             const job = jobs.find((j) => j.id === r.target_job_id);
+            const score = atsReadiness(data).score;
+            const version = data.studio?.version;
             return (
-              <article key={r.id} className="group overflow-hidden rounded-xl border bg-card shadow-soft lift">
-                <button onClick={() => open(r.id)} className="block h-40 w-full overflow-hidden border-b bg-muted/60 pt-4" aria-label={`Open ${r.title}`}>
-                  <div className="pointer-events-none mx-auto w-[210mm] origin-top scale-[0.24]" style={{ marginBottom: "-75%" }}><ResumeDocument data={data} template={r.template} /></div>
+              <article key={r.id} className="overflow-hidden rounded-xl border bg-card shadow-soft transition-shadow hover:shadow-md">
+                <button type="button" onClick={() => open(r.id)} className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`Edit ${r.title}`}>
+                  <ResumeThumbnail data={data} template={r.template} title={r.title} />
                 </button>
-                <div className="flex items-start gap-2 p-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{r.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">{job ? `Tailored · ${job.company}` : r.target_role || "General"} · {TEMPLATES.find((t) => t.id === r.template)?.name}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Updated {new Date(r.updated_at).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}</p>
+                <div className="space-y-3 p-4">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-lg font-semibold">{r.title}</p>
+                      <p className="mt-0.5 truncate text-sm text-muted-foreground">{job ? `${job.company} · ${job.title}` : r.target_role || "General resume"}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Updated {new Date(r.updated_at).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}</p>
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger aria-label={`More actions for ${r.title}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => setRenaming(r)}><FileText className="size-4" /> Rename</DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            const duplicate = { ...data };
+                            delete duplicate.studio;
+                            create.mutate({
+                              title: `${r.title} (copy)`,
+                              target_role: r.target_role,
+                              template: r.template,
+                              target_job_id: r.target_job_id,
+                              data: duplicate,
+                            });
+                          }}
+                        >
+                          <Copy className="size-4" /> Duplicate
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => exportDocx(data, r.template, r.title).catch(() => toast.error("Word export failed"))}><Download className="size-4" /> Download Word</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => setDeleting(r)} className="text-destructive focus:text-destructive"><Trash2 className="size-4" /> Delete</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger aria-label="Resume actions" className="rounded-md p-1.5 hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => open(r.id)}><Pencil className="size-4" /> Edit</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setRenaming(r)}><FileText className="size-4" /> Rename</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => create.mutate({ title: `${r.title} (copy)`, target_role: r.target_role, template: r.template, target_job_id: r.target_job_id, data })}><Copy className="size-4" /> Duplicate</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => exportDocx(data, r.template, r.title).catch(() => toast.error("Word export failed"))}><Download className="size-4" /> Download Word</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => setDeleting(r)} className="text-destructive focus:text-destructive"><Trash2 className="size-4" /> Delete</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-xl border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" title="CareerOS completeness rubric, not an employer ATS score">ATS readiness {score}%</span>
+                    {version ? <span className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm font-medium text-primary">Optimized · v{version}</span> : <span className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">Original</span>}
+                    {job && <span className="rounded-xl border border-success/20 bg-success/5 px-3 py-2 text-sm text-success">{jobAlignment(data, job).pct}% match</span>}
+                  </div>
+                  <div className="flex items-center gap-2 border-t pt-3">
+                    <button className={cn(btn, "min-h-12 flex-1 justify-center")} onClick={() => open(r.id)}><Pencil className="size-4" /> Edit</button>
+                    <button className={cn(btn, "min-h-12 flex-1 justify-center")} onClick={() => openOptimizer(r.id)}><Sparkles className="size-4" /> Analyze</button>
+                    <button className={cn(btn, "size-12 justify-center p-0")} aria-label={`Download ${r.title} as Word`} title="Download Word" onClick={() => exportDocx(data, r.template, r.title).catch(() => toast.error("Word export failed"))}><Download className="size-4" /></button>
+                  </div>
                 </div>
               </article>
             );
           })}
         </div>
       )}
+      </section>
+
       <RenameDialog r={renaming} onClose={() => setRenaming(null)} />
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>

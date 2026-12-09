@@ -14,25 +14,31 @@ from app.core.config import get_settings
 log = logging.getLogger("careeros.ai")
 
 GROUNDING = (
-    "You are a careful career assistant. Use ONLY the facts provided in CANDIDATE_FACTS. "
-    "Never invent projects, employers, job titles, dates, certifications, achievements, metrics, "
-    "technologies, or education. If information is missing, say what the candidate should add instead. "
+    "You are a careful career assistant. Candidate-specific claims must use ONLY facts provided in "
+    "CANDIDATE_FACTS. Job requirements and keywords must be copied only from the supplied job description; "
+    "never present job requirements as candidate qualifications. Never invent projects, employers, job titles, "
+    "dates, certifications, achievements, metrics, technologies, or education. If information is missing, "
+    "say what the candidate should add instead. "
     "Never estimate hiring, interview, or selection probability. Respond with valid JSON only."
 )
 
 
-def _client():
-    key = get_settings().GEMINI_API_KEY
+def _client(timeout_seconds: int | None = None):
+    settings = get_settings()
+    key = settings.GEMINI_API_KEY
     if not key:
         raise HTTPException(503, "AI assistance is not configured on this server")
     from google import genai
 
-    return genai.Client(api_key=key)
+    return genai.Client(
+        api_key=key,
+        http_options={"timeout": timeout_seconds or settings.AI_TIMEOUT_SECONDS},
+    )
 
 
-def _json(prompt: str) -> dict | list:
+def _json(prompt: str, timeout_seconds: int | None = None) -> dict | list:
     try:
-        client = _client()
+        client = _client(timeout_seconds)
         resp = client.models.generate_content(
             model=get_settings().GEMINI_MODEL,
             contents=f"{GROUNDING}\n\n{prompt}",
@@ -69,6 +75,63 @@ def resume_suggestions(facts: dict, sections: list, job: dict | None) -> list[di
                  f"CANDIDATE_FACTS:\n{json.dumps(facts, default=str)}\nRESUME:\n{json.dumps(sections)}\n"
                  f"TARGET_JOB:\n{json.dumps(job or {}, default=str)}")
     return data.get("suggestions", []) if isinstance(data, dict) else []
+
+
+def resume_intelligence(
+    facts: dict,
+    sections: list,
+    job: dict | None,
+    timeout_seconds: int | None = None,
+) -> dict:
+    data = _json(
+        "Review the resume for grammar, readability, structure and evidence-grounded improvements. "
+        "Return JSON with keys suggestions and readability_feedback. Suggestions must be objects with "
+        "section, original, suggested and reason strings; rephrase only exact existing text and never "
+        "add claims. readability_feedback must be a short list of specific observations grounded in "
+        "the resume, or an empty list when there are no concrete issues. Also return job_keywords as an "
+        "array of up to 50 explicit technical or professional terms from TARGET_JOB.requirements; return "
+        "an empty array when no target job is provided. Never treat these keywords as candidate qualifications.\n"
+        f"CANDIDATE_FACTS:\n{json.dumps(facts, default=str)}\nRESUME:\n{json.dumps(sections)}\n"
+        f"TARGET_JOB:\n{json.dumps(job or {}, default=str)}",
+        timeout_seconds=timeout_seconds,
+    )
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("suggestions"), list)
+        or not isinstance(data.get("readability_feedback"), list)
+        or not isinstance(data.get("job_keywords"), list)
+    ):
+        raise HTTPException(502, "Resume analysis returned an incomplete report. Please try again.")
+    return data
+
+
+def resume_structure_checks(resume: dict) -> dict:
+    """Score only explicit structural and completeness checks; this is not an ATS prediction."""
+    personal = resume.get("personal") if isinstance(resume.get("personal"), dict) else {}
+    summary = resume.get("summary") if isinstance(resume.get("summary"), str) else ""
+    experience = resume.get("experience") if isinstance(resume.get("experience"), list) else []
+    projects = resume.get("projects") if isinstance(resume.get("projects"), list) else []
+    education = resume.get("education") if isinstance(resume.get("education"), list) else []
+    certifications = resume.get("certifications") if isinstance(resume.get("certifications"), list) else []
+    skills = resume.get("skills") if isinstance(resume.get("skills"), list) else []
+    has_experience = any(isinstance(item, dict) and (item.get("title") or item.get("company")) for item in experience)
+    has_projects = any(isinstance(item, dict) and (item.get("name") or item.get("description")) for item in projects)
+    has_education = any(isinstance(item, dict) and (item.get("degree") or item.get("institution")) for item in education)
+    has_certification = any(isinstance(item, dict) and item.get("name") for item in certifications)
+    has_skills = any(isinstance(group, dict) and group.get("skills") for group in skills)
+    checks = [
+        {"criterion": "Contact details", "passed": bool(personal.get("name") and personal.get("email")), "points": 20,
+         "detail": "Name and email are present." if personal.get("name") and personal.get("email") else "Add your name and email address."},
+        {"criterion": "Professional summary", "passed": len(summary.strip()) >= 80, "points": 20,
+         "detail": "Summary has at least 80 characters." if len(summary.strip()) >= 80 else "Add a concise summary of at least 80 characters."},
+        {"criterion": "Experience or projects", "passed": has_experience or has_projects, "points": 20,
+         "detail": "Experience or project content is present." if has_experience or has_projects else "Add relevant experience or project details."},
+        {"criterion": "Education", "passed": has_education or has_certification, "points": 20,
+         "detail": "Education or a certification is present." if has_education or has_certification else "Add education or a relevant certification."},
+        {"criterion": "Skills", "passed": has_skills, "points": 20,
+         "detail": "At least one skills group is populated." if has_skills else "Add skills you can confidently discuss."},
+    ]
+    return {"score": sum(check["points"] for check in checks if check["passed"]), "checks": checks}
 
 
 def interview_questions(kind: str, role: str | None, company: str | None, count: int) -> list[dict]:

@@ -229,6 +229,7 @@ export const ai = {
   interviewFeedback: (d: object) => request<{ ok: true; data: Record<string, string | string[]> } | { ok: false; error: string }>("/ai/interview/feedback", { method: "POST", body: d }),
   interviewModelAnswer: (d: object) => request<{ ok: true; data: Record<string, string | string[]> } | { ok: false; error: string }>("/ai/interview/model-answer", { method: "POST", body: d }),
   improveWording: (d: object) => request<{ ok: true; text: string } | { ok: false; error: string }>("/ai/resume/improve", { method: "POST", body: d }),
+  analyzeResume: (d: object) => request<{ ok: true; score: number; checks: { criterion: string; passed: boolean; points: number; detail: string }[]; suggestions: { section: string; original: string; suggested: string; reason: string }[]; readability_feedback: string[]; covered_keywords: string[]; missing_keywords: string[]; job_description_provided: boolean; note: string } | { ok: false; error: string }>("/ai/resume/analyze", { method: "POST", body: d }),
 };
 
 // ------------------------------------------------------------------ Opportunities (FastAPI mode only)
