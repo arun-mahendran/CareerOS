@@ -20,6 +20,7 @@ import {
   Bell,
   Briefcase,
   Check,
+  Crown,
   UserRound,
   ChevronDown,
   ShieldCheck,
@@ -27,11 +28,12 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { Logo } from "@/components/brand";
-import { auth } from "@/services/backend";
+import { auth, USE_API } from "@/services/backend";
 import { profileQuery } from "@/lib/user-data";
 import { ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
 import { setTargetRole } from "@/lib/roadmap/service";
 import { ROLE_REQUIREMENTS, analyze, readiness, userSkillsQuery } from "@/lib/skills/model";
+import { subscriptionStatusQuery } from "@/lib/subscription";
 import { useUnreadNotifications } from "@/lib/notifications";
 import { hasUnreadNotifications } from "@/lib/notification-state";
 import { useSessionLogout } from "@/components/session-timeout";
@@ -93,6 +95,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = admin ? ADMIN_NAV_ITEMS : NAV;
   const name = admin ? "Admin" : profile?.full_name || profile?.email?.split("@")[0] || "";
   const initials = name.slice(0, 1).toUpperCase() || "?";
+  const subscriptionQuery = useQuery({
+    ...subscriptionStatusQuery,
+    enabled: USE_API && !!profile && !admin,
+  });
+  const isPremium = subscriptionQuery.data?.plan === "PREMIUM";
   const skills = useQuery({ ...userSkillsQuery, enabled: !!profile && !admin });
   const role = findRoadmap(profile?.target_role);
   const requirements = role ? ROLE_REQUIREMENTS[role.role] ?? [] : [];
@@ -269,7 +276,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 />
               )}
             </Link>
-            <ProfileMenu name={name} initials={initials} signOut={signOut} compact />
+            <ProfileMenu name={name} initials={initials} signOut={signOut} compact premium={isPremium} />
           </div>
         </header>
         <main key={pathname} className="mx-auto max-w-6xl px-5 py-8 animate-rise md:px-10 md:py-10">{children}</main>
@@ -285,12 +292,14 @@ function ProfileMenu({
   signOut,
   compact = false,
   collapsed = false,
+  premium = false,
 }: {
   name: string;
   initials: string;
   signOut: () => void;
   compact?: boolean;
   collapsed?: boolean;
+  premium?: boolean;
 }) {
   const qc = useQueryClient();
   const { data: profile } = useQuery(profileQuery);
@@ -305,23 +314,38 @@ function ProfileMenu({
               aria-label="Open profile menu"
               className={
                 compact
-                  ? "flex items-center gap-2 rounded-full border border-border bg-surface p-1 pr-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  ? premium
+                    ? "flex items-center rounded-full p-1 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    : "flex items-center gap-2 rounded-full border border-border bg-surface p-1 pr-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   : `group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${collapsed ? "justify-center" : ""}`
               }
             >
-              <Avatar className={compact ? "size-8" : "size-9"}>
-                {profile?.avatar_url && <AvatarImage src={profile.avatar_url} alt={name || "Profile"} />}
-                <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+              <span className="relative inline-flex">
+                <Avatar
+                  className={`${compact ? "size-8" : "size-9"} ${
+                    compact && premium
+                      ? "ring-2 ring-amber-400 ring-offset-2 ring-offset-background shadow-[0_0_10px_rgba(251,191,36,0.55)]"
+                      : ""
+                  }`}
+                >
+                  {profile?.avatar_url && <AvatarImage src={profile.avatar_url} alt={name || "Profile"} />}
+                  <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                {compact && premium && (
+                  <span className="absolute -right-1 -top-1 z-10 grid size-4 place-items-center rounded-full border border-background bg-amber-400 text-amber-950 shadow-sm">
+                    <Crown className="size-2.5 fill-current" />
+                  </span>
+                )}
+              </span>
               {!compact && !collapsed && (
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{name}</p>
                   <p className="truncate text-xs text-muted-foreground">{profile?.target_role}</p>
                 </div>
               )}
-              {!collapsed && (
+              {!collapsed && !(compact && premium) && (
                 <ChevronDown
                   className={
                     compact
