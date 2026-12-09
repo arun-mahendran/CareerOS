@@ -15,4 +15,4 @@ from app.models.workspace import (  # noqa: F401
     ResumeDocument, TrackedApplication, RoadmapProgress, RoadmapPreference, RoadmapStudyLog, SkillRating,
     LearningProgress, InterviewSession, PasswordResetToken, OAuthLoginCode,
 )
-from app.models.subscription import ResumeAnalysisUsage, PaymentTransaction  # noqa: F401
+from app.models.subscription import ResumeAnalysisUsage, PaymentRefund, PaymentTransaction  # noqa: F401

@@ -1,6 +1,24 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { LayoutGrid, Briefcase, Building2, Radio, Users, Layers, Map, Bell, BarChart3, Settings, LogOut, Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Menu } from "lucide-react";
+import {
+  LayoutGrid,
+  Briefcase,
+  Building2,
+  Radio,
+  Users,
+  Layers,
+  Map,
+  Bell,
+  BarChart3,
+  Settings,
+  LogOut,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronDown,
+  Menu,
+  CreditCard,
+} from "lucide-react";
 import { Logo } from "@/components/brand";
 import { useQuery } from "@tanstack/react-query";
 import { profileQuery } from "@/lib/user-data";
@@ -26,6 +44,10 @@ const GROUPS = [
     { to: "/admin/notifications", label: "Notifications", icon: Bell },
     { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   ] },
+  {
+    label: "Billing",
+    items: [{ to: "/admin/payments", label: "Payments", icon: CreditCard }],
+  },
   { label: "System", items: [{ to: "/admin/settings", label: "Settings", icon: Settings }] },
 ] as const;
 

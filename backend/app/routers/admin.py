@@ -1,10 +1,14 @@
-from fastapi import APIRouter, HTTPException
-from sqlalchemy import func, select
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 
-from app.models import Application, AuditLog, Company, Job, JobSource, User
+from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import case, func, select
+
+from app.models import Application, AuditLog, Company, Job, JobSource, PaymentRefund, PaymentTransaction, Profile, Subscription, User
 from app.routers import DB, AdminUser
 from app.schemas.company import CompanyIn
 from app.schemas.job import JobAdminUpdate, SourceAdminOut, SourceCreate, SourceUpdate, SyncResultOut
+from app.services.subscription_service import is_premium_active
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -15,6 +19,184 @@ def audit(db, actor: User, action: str, entity: str, entity_id: str | None, deta
 
 def _n(db, model) -> int:
     return db.scalar(select(func.count()).select_from(model)) or 0
+
+
+@router.get("/payments")
+def payments(
+    admin: AdminUser,
+    db: DB,
+    start: date | None = None,
+    end: date | None = None,
+    payment_status: Literal["PENDING", "SUCCEEDED", "FAILED"] | None = Query(default=None, alias="status"),
+    payment_mode: Literal["LIVE", "TEST", "UNCLASSIFIED"] | None = Query(default=None, alias="mode"),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    if start and end and start > end:
+        raise HTTPException(422, "Start date must not be after end date.")
+
+    paid_at = func.coalesce(PaymentTransaction.captured_at, PaymentTransaction.created_at)
+    date_conditions = []
+    if start:
+        date_conditions.append(
+            paid_at >= datetime.combine(start, time.min, tzinfo=timezone.utc)
+        )
+    if end:
+        date_conditions.append(
+            paid_at < datetime.combine(end + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
+    base_conditions = [
+        PaymentTransaction.provider == "razorpay",
+        *date_conditions,
+    ]
+
+    paid_total = func.coalesce(
+        func.sum(case((PaymentTransaction.status == "SUCCEEDED", PaymentTransaction.amount_paise), else_=0)),
+        0,
+    )
+    successful_count = func.coalesce(
+        func.sum(case((PaymentTransaction.status == "SUCCEEDED", 1), else_=0)),
+        0,
+    )
+    unsettled_count = func.coalesce(
+        func.sum(case((PaymentTransaction.status.in_(("PENDING", "FAILED")), 1), else_=0)),
+        0,
+    )
+    summary_rows = db.execute(
+        select(
+            PaymentTransaction.mode,
+            paid_total,
+            successful_count,
+            unsettled_count,
+        )
+        .where(*base_conditions)
+        .group_by(PaymentTransaction.mode)
+    ).all()
+    refund_rows = db.execute(
+        select(
+            PaymentTransaction.mode,
+            func.coalesce(func.sum(PaymentRefund.amount_paise), 0),
+        )
+        .join(PaymentRefund, PaymentRefund.payment_transaction_id == PaymentTransaction.id)
+        .where(
+            *base_conditions,
+            PaymentTransaction.status == "SUCCEEDED",
+            PaymentRefund.status == "processed",
+        )
+        .group_by(PaymentTransaction.mode)
+    ).all()
+
+    mode_summary = {
+        mode: {
+            "paid_paise": 0,
+            "successful_count": 0,
+            "failed_pending_count": 0,
+            "refunds_paise": 0,
+            "net_revenue_paise": 0,
+        }
+        for mode in ("LIVE", "TEST", "UNCLASSIFIED")
+    }
+    for row_mode, amount, successes, unsettled in summary_rows:
+        summary_mode = row_mode or "UNCLASSIFIED"
+        mode_summary[summary_mode]["paid_paise"] = int(amount or 0)
+        mode_summary[summary_mode]["successful_count"] = int(successes or 0)
+        mode_summary[summary_mode]["failed_pending_count"] = int(unsettled or 0)
+    for row_mode, amount in refund_rows:
+        summary_mode = row_mode or "UNCLASSIFIED"
+        mode_summary[summary_mode]["refunds_paise"] = int(amount or 0)
+    for totals in mode_summary.values():
+        totals["net_revenue_paise"] = totals["paid_paise"] - totals["refunds_paise"]
+
+    conditions = list(base_conditions)
+    if payment_status:
+        conditions.append(PaymentTransaction.status == payment_status)
+    if payment_mode == "UNCLASSIFIED":
+        conditions.append(PaymentTransaction.mode.is_(None))
+    elif payment_mode:
+        conditions.append(PaymentTransaction.mode == payment_mode)
+
+    total = db.scalar(
+        select(func.count())
+        .select_from(PaymentTransaction)
+        .where(*conditions)
+    ) or 0
+    records = db.execute(
+        select(PaymentTransaction, User.email, Profile.full_name, Subscription)
+        .join(User, User.id == PaymentTransaction.user_id)
+        .outerjoin(Profile, Profile.user_id == User.id)
+        .outerjoin(Subscription, Subscription.user_id == User.id)
+        .where(*conditions)
+        .order_by(paid_at.desc(), PaymentTransaction.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    transaction_ids = [record[0].id for record in records]
+    refunds_by_payment: dict[str, list[dict]] = {transaction_id: [] for transaction_id in transaction_ids}
+    if transaction_ids:
+        refunds = db.scalars(
+            select(PaymentRefund)
+            .where(PaymentRefund.payment_transaction_id.in_(transaction_ids))
+            .order_by(PaymentRefund.created_at.desc())
+        ).all()
+        for refund in refunds:
+            refunds_by_payment[refund.payment_transaction_id].append(
+                {
+                    "id": refund.provider_refund_id,
+                    "amount_paise": refund.amount_paise,
+                    "currency": refund.currency,
+                    "status": refund.status.upper(),
+                    "refunded_at": refund.refunded_at,
+                }
+            )
+
+    payment_records = []
+    for transaction, email, full_name, subscription in records:
+        refund_details = refunds_by_payment[transaction.id]
+        payment_records.append(
+            {
+                "id": transaction.id,
+                "user_id": transaction.user_id,
+                "customer_name": full_name,
+                "customer_email": email,
+                "amount_paise": transaction.amount_paise,
+                "currency": transaction.currency,
+                "status": transaction.status,
+                "mode": transaction.mode or "UNCLASSIFIED",
+                "created_at": transaction.created_at,
+                "captured_at": transaction.captured_at,
+                "payment_date": transaction.captured_at or transaction.created_at,
+                "razorpay_order_id": transaction.provider_order_id,
+                "razorpay_payment_id": transaction.provider_payment_id,
+                "premium_access": (
+                    {
+                        "active": is_premium_active(subscription),
+                        "plan": subscription.plan,
+                        "status": subscription.status,
+                        "expires_at": subscription.current_period_end,
+                    }
+                    if subscription
+                    else None
+                ),
+                "refunds": refund_details,
+                "refunded_amount_paise": sum(
+                    refund["amount_paise"]
+                    for refund in refund_details
+                    if refund["status"] == "PROCESSED"
+                ),
+            }
+        )
+
+    return {
+        "payments": payment_records,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "summary": mode_summary,
+        "range": {
+            "start": start.isoformat() if start else None,
+            "end": end.isoformat() if end else None,
+        },
+    }
 
 
 @router.get("/dashboard")

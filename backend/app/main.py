@@ -56,8 +56,8 @@ async def integrity_error(_: Request, exc: IntegrityError):
 
 
 @app.exception_handler(SQLAlchemyError)
-async def db_error(_: Request, exc: SQLAlchemyError):
-    log.exception("Database error")
+async def db_error(request: Request, exc: SQLAlchemyError):
+    log.exception("Database error while handling %s %s", request.method, request.url.path)
     return _err(500, "Something went wrong. Please try again.")
 
 

@@ -601,6 +601,51 @@ export type AdminJobRecord = {
   official_url: string;
   apply_url: string;
 };
+export type AdminPaymentMode = "LIVE" | "TEST" | "UNCLASSIFIED";
+export type AdminPaymentTotals = {
+  paid_paise: number;
+  successful_count: number;
+  failed_pending_count: number;
+  refunds_paise: number;
+  net_revenue_paise: number;
+};
+export type AdminPaymentRecord = {
+  id: string;
+  user_id: string;
+  customer_name: string | null;
+  customer_email: string;
+  amount_paise: number;
+  currency: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  mode: AdminPaymentMode;
+  created_at: string;
+  captured_at: string | null;
+  payment_date: string;
+  razorpay_order_id: string | null;
+  razorpay_payment_id: string | null;
+  premium_access: {
+    active: boolean;
+    plan: string;
+    status: string;
+    expires_at: string | null;
+  } | null;
+  refunds: {
+    id: string;
+    amount_paise: number;
+    currency: string;
+    status: string;
+    refunded_at: string | null;
+  }[];
+  refunded_amount_paise: number;
+};
+export type AdminPaymentsResponse = {
+  payments: AdminPaymentRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: Record<AdminPaymentMode, AdminPaymentTotals>;
+  range: { start: string | null; end: string | null };
+};
 export const admin = {
   dashboard: () => request<AdminDashboard>("/admin/dashboard"),
   users: () => request<AdminUserRecord[]>("/admin/users", { query: { limit: 100 } }),
@@ -611,6 +656,14 @@ export const admin = {
     ),
   companies: () => request<CompanyRecord[]>("/admin/companies"),
   jobs: () => request<AdminJobRecord[]>("/admin/jobs", { query: { limit: 100 } }),
+  payments: (query: {
+    start?: string;
+    end?: string;
+    status?: string;
+    mode?: AdminPaymentMode;
+    limit?: number;
+    offset?: number;
+  }) => request<AdminPaymentsResponse>("/admin/payments", { query }),
   updateJob: (id: string, body: { status?: string; title?: string }) =>
     request<Pick<AdminJobRecord, "id" | "status" | "title">>(
       `/admin/jobs/${encodeURIComponent(id)}`,

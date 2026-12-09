@@ -22,6 +22,7 @@ from app.core.security import get_current_user
 from app.core.config import Settings
 from app.models import (
     Notification,
+    PaymentRefund,
     PaymentTransaction,
     Profile,
     ResumeAnalysisUsage,
@@ -44,6 +45,7 @@ TABLES = (
     ResumeDocument.__table__,
     ResumeAnalysisUsage.__table__,
     PaymentTransaction.__table__,
+    PaymentRefund.__table__,
 )
 
 
@@ -373,14 +375,20 @@ def test_checkout_does_not_require_webhook_secret():
 def test_order_uses_backend_price_and_is_idempotent(ctx, monkeypatch):
     settings = SimpleNamespace(
         razorpay_enabled=True,
-        RAZORPAY_KEY_ID="test-key",
+        RAZORPAY_KEY_ID="rzp_test_id",
     )
     monkeypatch.setattr(subscription_router, "get_settings", lambda: settings)
     calls = []
 
     def create_order(method, path, *, payload=None):
+        with Session(ctx.engine) as verification_db:
+            transaction = verification_db.get(PaymentTransaction, payload["receipt"])
+            assert transaction is not None
+            expected_mode = "TEST" if settings.RAZORPAY_KEY_ID.startswith("rzp_test_") else "LIVE"
+            assert transaction.mode == expected_mode
+            assert transaction.status == "PENDING"
         calls.append((method, path, payload))
-        return {"id": "order_created"}
+        return {"id": f"order_created_{len(calls)}"}
 
     monkeypatch.setattr(subscription_router, "_provider_request", create_order)
     idempotency_key = str(uuid4())
@@ -396,11 +404,15 @@ def test_order_uses_backend_price_and_is_idempotent(ctx, monkeypatch):
     assert response.status_code == 200
     assert response.json()["amount_paise"] == 9900
     assert response.json()["currency"] == "INR"
+    assert response.json()["mode"] == "TEST"
     assert calls[0][2]["amount"] == 9900
     assert calls[0][2]["currency"] == "INR"
     assert ctx.db.scalar(
         select(PaymentTransaction).where(PaymentTransaction.id == response.json()["id"])
     ).user_id == ctx.user.id
+    assert ctx.db.scalar(
+        select(PaymentTransaction).where(PaymentTransaction.id == response.json()["id"])
+    ).mode == "TEST"
     assert ctx.client.get("/api/v1/subscription/status").json()["plan"] == "FREE"
     repeated = ctx.client.post(
         "/api/v1/subscription/payments/order",
@@ -408,12 +420,29 @@ def test_order_uses_backend_price_and_is_idempotent(ctx, monkeypatch):
     )
     assert repeated.status_code == 200
     assert len(calls) == 1
+    settings.RAZORPAY_KEY_ID = "rzp_live_id"
+    conflicting_mode = ctx.client.post(
+        "/api/v1/subscription/payments/order",
+        json={"idempotency_key": idempotency_key},
+    )
+    assert conflicting_mode.status_code == 409
+    assert len(calls) == 1
+    live_order = ctx.client.post(
+        "/api/v1/subscription/payments/order",
+        json={"idempotency_key": str(uuid4())},
+    )
+    assert live_order.status_code == 200
+    assert live_order.json()["mode"] == "LIVE"
+    assert ctx.db.scalar(
+        select(PaymentTransaction).where(PaymentTransaction.id == live_order.json()["id"])
+    ).mode == "LIVE"
+    assert len(calls) == 2
 
 
 def test_payment_signature_verification_and_duplicate_webhook_are_idempotent(ctx, monkeypatch):
     settings = SimpleNamespace(
         razorpay_enabled=True,
-        RAZORPAY_KEY_ID="test-key",
+        RAZORPAY_KEY_ID="rzp_test_id",
         RAZORPAY_KEY_SECRET="test-secret",
         RAZORPAY_WEBHOOK_SECRET="webhook-secret",
         razorpay_webhook_enabled=True,
@@ -425,6 +454,7 @@ def test_payment_signature_verification_and_duplicate_webhook_are_idempotent(ctx
         amount_paise=9900,
         currency="INR",
         provider="razorpay",
+        mode="TEST",
         provider_order_id="order_test",
         idempotency_key=str(uuid4()),
         status="PENDING",
@@ -467,6 +497,8 @@ def test_payment_signature_verification_and_duplicate_webhook_are_idempotent(ctx
     )
     assert verified.status_code == 200
     assert verified.json()["status"] == "SUCCEEDED"
+    assert verified.json()["mode"] == "TEST"
+    assert verified.json()["captured_at"] is not None
     subscription_end = ctx.client.get("/api/v1/subscription/status").json()["current_period_end"]
     assert ctx.client.get("/api/v1/subscription/status").json()["plan"] == "PREMIUM"
     repeated_verification = ctx.client.post(
@@ -509,12 +541,55 @@ def test_payment_signature_verification_and_duplicate_webhook_are_idempotent(ctx
     assert ctx.db.scalar(select(PaymentTransaction).where(PaymentTransaction.id == transaction.id)).status == "SUCCEEDED"
     assert ctx.db.scalar(select(Subscription).where(Subscription.user_id == ctx.user.id)).plan == "PREMIUM"
 
+    for event_name in ("refund.created", "refund.processed"):
+        refund_webhook = {
+            "event": event_name,
+            "payload": {"refund": {"entity": {
+                "id": "rfnd_test",
+                "payment_id": payment_id,
+                "amount": 2500,
+                "currency": "INR",
+                "status": "processed",
+            }}},
+        }
+        refund_body = json.dumps(refund_webhook, separators=(",", ":")).encode()
+        refund_signature = hmac.new(
+            settings.RAZORPAY_WEBHOOK_SECRET.encode(),
+            refund_body,
+            hashlib.sha256,
+        ).hexdigest()
+        refund_response = ctx.client.post(
+            "/api/v1/subscription/webhooks/razorpay",
+            content=refund_body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Razorpay-Signature": refund_signature,
+            },
+        )
+        assert refund_response.status_code == 200
+
+    duplicate_refund = ctx.client.post(
+        "/api/v1/subscription/webhooks/razorpay",
+        content=refund_body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Razorpay-Signature": refund_signature,
+        },
+    )
+    assert duplicate_refund.status_code == 200
+    refunds = ctx.db.scalars(
+        select(PaymentRefund).where(PaymentRefund.provider_refund_id == "rfnd_test")
+    ).all()
+    assert len(refunds) == 1
+    assert refunds[0].status == "processed"
+    assert refunds[0].amount_paise == 2500
+
 
 @pytest.mark.parametrize(
-    ("reason", "failure_reason"),
-    [("failed", "checkout_failed"), ("cancelled", "checkout_cancelled")],
+    "reason",
+    ["failed", "cancelled"],
 )
-def test_failed_or_cancelled_checkout_does_not_activate_premium(ctx, reason, failure_reason):
+def test_failed_or_cancelled_checkout_does_not_activate_premium(ctx, reason):
     transaction = PaymentTransaction(
         user_id=ctx.user.id,
         plan="PREMIUM",
@@ -533,8 +608,8 @@ def test_failed_or_cancelled_checkout_does_not_activate_premium(ctx, reason, fai
     )
 
     assert response.status_code == 200
-    assert response.json()["status"] == "FAILED"
-    assert response.json()["failure_reason"] == failure_reason
+    assert response.json()["status"] == "PENDING"
+    assert response.json()["failure_reason"] == f"checkout_reported_{reason}"
     assert ctx.client.get("/api/v1/subscription/status").json()["plan"] == "FREE"
 
 

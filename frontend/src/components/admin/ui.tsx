@@ -39,7 +39,14 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default" }: {
         <p className="text-xs text-muted-foreground">{label}</p>
         {Icon && <Icon className={cn("size-4", tone === "danger" ? "text-destructive" : "text-muted-foreground")} />}
       </div>
-      <p className={cn("mt-2 text-2xl font-semibold tabular-nums", tone === "danger" && "text-destructive")}>{value}</p>
+      <div
+        className={cn(
+          "mt-2 text-2xl font-semibold tabular-nums",
+          tone === "danger" && "text-destructive",
+        )}
+      >
+        {value}
+      </div>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -63,6 +70,11 @@ export function Panel({ title, sub, right, children, className }: { title: strin
 const TONES: Record<string, string> = {
   Healthy: "bg-success/10 text-success border-success/20",
   Active: "bg-success/10 text-success border-success/20",
+  Live: "bg-success/10 text-success border-success/20",
+  Test: "bg-warning/15 text-warning border-warning/30",
+  Unclassified: "bg-muted text-muted-foreground border-border",
+  Succeeded: "bg-success/10 text-success border-success/20",
+  Processed: "bg-success/10 text-success border-success/20",
   Delivered: "bg-success/10 text-success border-success/20",
   On: "bg-success/10 text-success border-success/20",
   Premium: "bg-primary/10 text-primary border-primary/20",
@@ -71,6 +83,8 @@ const TONES: Record<string, string> = {
   Updated: "bg-chart-2/10 text-chart-2 border-chart-2/20",
   Warning: "bg-warning/15 text-warning border-warning/30",
   Pending: "bg-warning/15 text-warning border-warning/30",
+  Expired: "bg-warning/15 text-warning border-warning/30",
+  Free: "bg-muted text-muted-foreground border-border",
   Duplicate: "bg-warning/15 text-warning border-warning/30",
   High: "bg-destructive/10 text-destructive border-destructive/20",
   Medium: "bg-warning/15 text-warning border-warning/30",
@@ -114,7 +128,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b bg-surface text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-            {head.map((h) => <th key={h} className="whitespace-nowrap px-5 py-2.5 font-medium">{h}</th>)}
+            {head.map((h) => <th key={h} scope="col" className="whitespace-nowrap px-5 py-2.5 font-medium">{h}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y">{children}</tbody>

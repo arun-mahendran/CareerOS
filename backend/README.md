@@ -35,7 +35,9 @@ Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` on the API server to enable chec
 secret in frontend settings. Without these keys, the plan and usage screens remain available, but
 order creation and verification fail closed; no payment is simulated.
 The webhook secret is only needed if you configure the optional webhook URL
-`https://<api-host>/api/v1/subscription/webhooks/razorpay` for `payment.captured` events.
+`https://<api-host>/api/v1/subscription/webhooks/razorpay` for `payment.captured` and refund events
+(`refund.created`, `refund.processed`, `refund.failed`, and `refund.speed_changed`). Only signed webhook metadata is stored;
+card numbers, CVV, UPI PINs, and Razorpay secrets are never persisted.
 
 For local Test Mode, create Test Mode API keys in the Razorpay Dashboard and set them in the backend
 `.env`; do not use Live Mode keys. Start PostgreSQL and the backend using the steps below, then start
@@ -45,6 +47,16 @@ failed payment use `failure@razorpay`. To test cancellation, close the Razorpay 
 completing payment. CareerOS confirms payment server-side before granting Premium. Each successful
 INR 99 payment grants one month of Premium; users must manually pay again to extend access. See the
 [Razorpay Test UPI ID documentation](https://razorpay.com/docs/payments/payments/test-upi-details/).
+
+The admin **Payments** page and `GET /api/v1/admin/payments` report verified transactions, premium
+access, and recorded refunds. The API classifies mode from the server-configured Razorpay key ID
+prefix (`rzp_test_` or `rzp_live_`), not from browser input. Live and Test totals are calculated
+separately; only verified successful payments contribute to paid totals, processed refunds reduce
+net revenue, and failed/pending or unclassified legacy payments are excluded from Live revenue.
+Client-reported checkout failures remain pending until the server confirms payment; browser status
+callbacks cannot turn an order into a verified failure or success.
+After deploying a schema update, run `alembic upgrade head`; existing transactions with no persisted
+mode remain unclassified rather than being guessed as Live or Test.
 
 ### Google sign-in (local)
 Google Cloud Console → APIs & Services → Credentials → your **OAuth client ID (Web application)**:

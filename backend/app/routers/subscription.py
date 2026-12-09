@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
-from app.models import PaymentTransaction, ResumeAnalysisUsage, Subscription
+from app.models import PaymentRefund, PaymentTransaction, ResumeAnalysisUsage, Subscription
 from app.routers import CurrentUser, DB
 from app.services.subscription_service import (
     add_month,
@@ -50,10 +50,12 @@ def _transaction_out(transaction: PaymentTransaction) -> dict:
         "plan": transaction.plan,
         "amount_paise": transaction.amount_paise,
         "currency": transaction.currency,
+        "mode": transaction.mode,
         "provider": transaction.provider,
         "provider_order_id": transaction.provider_order_id,
         "provider_payment_id": transaction.provider_payment_id,
         "status": transaction.status,
+        "captured_at": transaction.captured_at,
         "failure_reason": transaction.failure_reason,
         "created_at": transaction.created_at,
         "updated_at": transaction.updated_at,
@@ -86,12 +88,33 @@ def _provider_request(method: str, path: str, *, payload: dict | None = None) ->
     return data
 
 
+def _razorpay_mode(key_id: str) -> str:
+    if key_id.startswith("rzp_test_"):
+        return "TEST"
+    if key_id.startswith("rzp_live_"):
+        return "LIVE"
+    raise HTTPException(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "Razorpay key mode cannot be identified; configure a standard Test or Live key.",
+    )
+
+
+def _provider_datetime(value: object) -> datetime | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        try:
+            return datetime.fromtimestamp(value, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    return None
+
+
 def _complete_payment(
     db,
     transaction: PaymentTransaction,
     *,
     payment_id: str,
     event_id: str | None = None,
+    captured_at: datetime | None = None,
 ) -> PaymentTransaction:
     transaction = db.scalar(
         select(PaymentTransaction)
@@ -119,10 +142,87 @@ def _complete_payment(
     transaction.status = "SUCCEEDED"
     transaction.provider_payment_id = payment_id
     transaction.provider_event_id = event_id
+    transaction.captured_at = captured_at or datetime.now(timezone.utc)
     transaction.failure_reason = None
     db.commit()
     db.refresh(transaction)
     return transaction
+
+
+def _record_refund(db, entity: dict, event: str) -> bool:
+    required_status = {"refund.processed": "processed", "refund.failed": "failed"}.get(event)
+    refund_id = entity.get("id")
+    payment_id = entity.get("payment_id")
+    amount = entity.get("amount")
+    currency = entity.get("currency")
+    event_status = entity.get("status")
+    if (
+        event not in {"refund.created", "refund.processed", "refund.failed", "refund.speed_changed"}
+        or not isinstance(refund_id, str)
+        or not isinstance(payment_id, str)
+        or type(amount) is not int
+        or amount <= 0
+        or not isinstance(currency, str)
+        or event_status not in {"pending", "processed", "failed"}
+        or (required_status is not None and event_status != required_status)
+    ):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Refund webhook payload is invalid.")
+
+    transaction = db.scalar(
+        select(PaymentTransaction)
+        .where(
+            PaymentTransaction.provider == "razorpay",
+            PaymentTransaction.provider_payment_id == payment_id,
+        )
+        .with_for_update()
+    )
+    if transaction is None or transaction.status != "SUCCEEDED":
+        return False
+    if currency != transaction.currency or amount > transaction.amount_paise:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Refund does not match the captured payment.")
+
+    refund = db.scalar(
+        select(PaymentRefund)
+        .where(PaymentRefund.provider_refund_id == refund_id)
+        .with_for_update()
+    )
+    if refund and (
+        refund.payment_transaction_id != transaction.id
+        or refund.amount_paise != amount
+        or refund.currency != currency
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Refund reference does not match its stored record.")
+
+    next_status = event_status
+    current_status = refund.status if refund else None
+    if current_status == "processed" or (current_status == "failed" and event_status == "pending"):
+        next_status = current_status
+    if next_status == "processed" and current_status != "processed":
+        processed_amounts = db.scalars(
+            select(PaymentRefund.amount_paise).where(
+                PaymentRefund.payment_transaction_id == transaction.id,
+                PaymentRefund.status == "processed",
+                PaymentRefund.id != (refund.id if refund else ""),
+            )
+        ).all()
+        if sum(processed_amounts) + amount > transaction.amount_paise:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Refund total exceeds the captured payment.")
+
+    if refund is None:
+        refund = PaymentRefund(
+            payment_transaction_id=transaction.id,
+            provider_refund_id=refund_id,
+            amount_paise=amount,
+            currency=currency,
+            status=next_status,
+        )
+        db.add(refund)
+    else:
+        refund.status = next_status
+    if next_status == "processed" and refund.refunded_at is None:
+        refund.refunded_at = datetime.now(timezone.utc)
+    db.commit()
+    return True
 
 
 @router.get("/status")
@@ -194,6 +294,7 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Premium checkout is unavailable until Razorpay credentials are configured.",
         )
+    mode = _razorpay_mode(settings.RAZORPAY_KEY_ID)
 
     existing = db.scalar(
         select(PaymentTransaction).where(
@@ -202,6 +303,8 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
         )
     )
     if existing:
+        if existing.mode != mode:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This checkout order belongs to a different Razorpay mode.")
         if existing.status == "PENDING" and existing.provider_order_id:
             if existing.amount_paise != PREMIUM_PRICE_PAISE or existing.currency != "INR":
                 raise HTTPException(status.HTTP_409_CONFLICT, "This checkout order does not match the current plan.")
@@ -218,6 +321,7 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
         amount_paise=PREMIUM_PRICE_PAISE,
         currency="INR",
         provider="razorpay",
+        mode=mode,
         idempotency_key=str(body.idempotency_key),
         status="PENDING",
     )
@@ -232,6 +336,8 @@ def create_payment_order(body: CreateOrderIn, user: CurrentUser, db: DB):
                 PaymentTransaction.idempotency_key == str(body.idempotency_key),
             )
         )
+        if existing and existing.mode != mode:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This checkout order belongs to a different Razorpay mode.")
         if existing and existing.status == "PENDING" and existing.provider_order_id:
             if existing.amount_paise != PREMIUM_PRICE_PAISE or existing.currency != "INR":
                 raise HTTPException(status.HTTP_409_CONFLICT, "This checkout order does not match the current plan.")
@@ -310,7 +416,12 @@ def verify_payment(body: VerifyPaymentIn, user: CurrentUser, db: DB):
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, "Payment has not been captured for this order.")
 
-    transaction = _complete_payment(db, transaction, payment_id=body.razorpay_payment_id)
+    transaction = _complete_payment(
+        db,
+        transaction,
+        payment_id=body.razorpay_payment_id,
+        captured_at=_provider_datetime(payment.get("created_at")),
+    )
     return _transaction_out(transaction)
 
 
@@ -327,8 +438,7 @@ def mark_payment_failed(body: PaymentFailureIn, user: CurrentUser, db: DB):
     if transaction is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Payment transaction not found.")
     if transaction.status == "PENDING":
-        transaction.status = "FAILED"
-        transaction.failure_reason = f"checkout_{body.reason}"
+        transaction.failure_reason = f"checkout_reported_{body.reason}"
         db.commit()
     return _transaction_out(transaction)
 
@@ -373,10 +483,23 @@ async def razorpay_webhook(
 
     event = payload.get("event")
     event_payload = payload.get("payload")
-    payment_payload = event_payload.get("payment") if isinstance(event_payload, dict) else None
-    entity = payment_payload.get("entity") if isinstance(payment_payload, dict) else None
-    if event != "payment.captured" or not isinstance(entity, dict):
+    if not isinstance(event_payload, dict):
         return {"received": True, "ignored": True}
+    if event in {"refund.created", "refund.processed", "refund.failed", "refund.speed_changed"}:
+        refund_payload = event_payload.get("refund")
+        entity = refund_payload.get("entity") if isinstance(refund_payload, dict) else None
+    else:
+        payment_payload = event_payload.get("payment")
+        entity = payment_payload.get("entity") if isinstance(payment_payload, dict) else None
+    if not isinstance(entity, dict):
+        return {"received": True, "ignored": True}
+
+    if event in {"refund.created", "refund.processed", "refund.failed", "refund.speed_changed"}:
+        recorded = _record_refund(db, entity, event)
+        return {"received": True, "ignored": not recorded}
+    if event != "payment.captured":
+        return {"received": True, "ignored": True}
+
     order_id = entity.get("order_id")
     payment_id = entity.get("id")
     if not isinstance(order_id, str) or not isinstance(payment_id, str):
@@ -396,5 +519,11 @@ async def razorpay_webhook(
         or entity.get("currency") != transaction.currency
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, "Webhook payment does not match the order.")
-    _complete_payment(db, transaction, payment_id=payment_id, event_id=x_razorpay_event_id)
+    _complete_payment(
+        db,
+        transaction,
+        payment_id=payment_id,
+        event_id=x_razorpay_event_id,
+        captured_at=_provider_datetime(entity.get("created_at")),
+    )
     return {"received": True, "ignored": False}
