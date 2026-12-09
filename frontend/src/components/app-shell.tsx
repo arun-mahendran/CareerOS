@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import {
   LayoutGrid,
@@ -18,6 +18,8 @@ import {
   LogOut,
   Search,
   Bell,
+  Briefcase,
+  Check,
   UserRound,
   ChevronDown,
   ShieldCheck,
@@ -27,10 +29,14 @@ import {
 import { Logo } from "@/components/brand";
 import { auth } from "@/services/backend";
 import { profileQuery } from "@/lib/user-data";
+import { ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
+import { setTargetRole } from "@/lib/roadmap/service";
+import { ROLE_REQUIREMENTS, analyze, readiness, userSkillsQuery } from "@/lib/skills/model";
 import { useUnreadNotifications } from "@/lib/notifications";
 import { hasUnreadNotifications } from "@/lib/notification-state";
 import { useSessionLogout } from "@/components/session-timeout";
 import { AdminShell } from "@/components/admin-shell";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -76,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const signOut = useSessionLogout();
   const { data: profile } = useQuery(profileQuery);
+  const qc = useQueryClient();
 
   const unread = useUnreadNotifications();
   const showUnread = hasUnreadNotifications(unread.data?.count, unread.isError);
@@ -86,6 +93,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = admin ? ADMIN_NAV_ITEMS : NAV;
   const name = admin ? "Admin" : profile?.full_name || profile?.email?.split("@")[0] || "";
   const initials = name.slice(0, 1).toUpperCase() || "?";
+  const skills = useQuery({ ...userSkillsQuery, enabled: !!profile && !admin });
+  const role = findRoadmap(profile?.target_role);
+  const requirements = role ? ROLE_REQUIREMENTS[role.role] ?? [] : [];
+  const analyzed = analyze(requirements, skills.data ?? [], role?.role, "role");
+  const readinessScore = readiness(analyzed);
+  const updateRole = useMutation({
+    mutationFn: (targetRole: string) => setTargetRole(targetRole),
+    onSuccess: async (_, targetRole) => {
+      await qc.invalidateQueries({ queryKey: ["profile"] });
+      toast.success(`Target role set to ${targetRole}`);
+    },
+    onError: () => toast.error("Couldn't update your target role."),
+  });
 
   if (admin) return <AdminShell signOut={() => void signOut()}>{children}</AdminShell>;
 
@@ -152,7 +172,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between border-b px-5 py-3 md:hidden">
           <Logo to="/dashboard" />
-          <ProfileMenu name={name} initials={initials} signOut={signOut} compact />
         </div>
         <nav className="flex gap-1 overflow-x-auto border-b px-3 py-2 md:hidden">
           {nav.map(({ to, label }) => (
@@ -161,15 +180,97 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <header className="sticky top-0 z-20 hidden items-center gap-4 border-b bg-background/80 px-10 py-3 backdrop-blur-md md:flex">
-          <Link to="/jobs" className="flex flex-1 items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted">
-            <Search className="size-4" /> Search jobs, companies, skills or learning resources…
-          </Link>
-          <Link to="/notifications" aria-label={showUnread ? `Notifications, ${unread.data?.count} unread` : "Notifications"} onClick={() => { if (unread.isEnabled) void unread.refetch(); }} className="relative rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <Bell className="size-4" />
-            {showUnread && <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive" />}
-          </Link>
-          <ProfileMenu name={name} initials={initials} signOut={signOut} compact />
+        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur-md md:px-6 lg:flex-nowrap lg:px-10 lg:py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={updateRole.isPending}
+                  aria-label={`Target role: ${profile?.target_role ?? "not selected"}. Change target role`}
+                  className="inline-flex h-9 min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm shadow-sm transition-colors hover:bg-muted disabled:opacity-60"
+                >
+                  <Briefcase className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">
+                    <span className="text-muted-foreground">Target: </span>
+                    <span className="font-medium">{profile?.target_role ?? "Select a role"}</span>
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-64">
+                <DropdownMenuLabel>Choose your target role</DropdownMenuLabel>
+                {ROLE_NAMES.map((roleName) => (
+                  <DropdownMenuItem
+                    key={roleName}
+                    onSelect={() => updateRole.mutate(roleName)}
+                    className="justify-between"
+                  >
+                    {roleName}
+                    {profile?.target_role === roleName && <Check className="size-4 text-primary" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <span
+              aria-live="polite"
+              title={skills.isError ? "Couldn't load your skill readiness." : undefined}
+              className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ${
+                skills.isError
+                  ? "bg-destructive/10 text-destructive"
+                  : "bg-tint-green text-tint-green-ink"
+              }`}
+            >
+              {!skills.isError && <span className="size-1.5 rounded-full bg-success" />}
+              {skills.isError
+                ? "Unavailable"
+                : readinessScore === null
+                  ? "Not assessed"
+                  : `${readinessScore}% Ready`}
+            </span>
+          </div>
+          <div className="order-3 flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto lg:flex-nowrap">
+            <Link
+              to="/jobs"
+              className="flex h-9 min-w-0 flex-1 basis-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm text-muted-foreground shadow-sm transition-colors hover:bg-muted sm:basis-auto lg:w-52 lg:flex-none"
+            >
+              <Search className="size-4 shrink-0" />
+              <span className="truncate">Search CareerOS...</span>
+            </Link>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted"
+            >
+              <Sparkles className="size-4 text-primary" />
+              <span className="whitespace-nowrap">Ask AI</span>
+            </button>
+            <Link
+              to="/resumes"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
+            >
+              <FileText className="size-4" />
+              <span className="whitespace-nowrap">Tailor Resume</span>
+            </Link>
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-2 lg:order-last">
+            <Link
+              to="/notifications"
+              aria-label={showUnread ? `Notifications, ${unread.data?.count} unread` : "Notifications"}
+              onClick={() => {
+                if (unread.isEnabled) void unread.refetch();
+              }}
+              className="relative rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Bell className="size-4" />
+              {showUnread && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
+                />
+              )}
+            </Link>
+            <ProfileMenu name={name} initials={initials} signOut={signOut} compact />
+          </div>
         </header>
         <main key={pathname} className="mx-auto max-w-6xl px-5 py-8 animate-rise md:px-10 md:py-10">{children}</main>
       </div>
