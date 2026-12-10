@@ -1,6 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BarChart3, BookOpen, FileText, Mic, MapPin, Briefcase, Bookmark, BookmarkCheck, Target, Search, Map as MapIcon } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  FileText,
+  Mic,
+  MapPin,
+  Briefcase,
+  Bookmark,
+  BookmarkCheck,
+  Target,
+  Search,
+  Map as MapIcon,
+  Star,
+} from "lucide-react";
 import bannerUrl from "@/assets/careeros-banner.png";
 import { CompanyMark } from "@/components/brand";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,7 +67,10 @@ function Dashboard() {
         <div className="absolute inset-0 -z-10 bg-banner-overlay" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/25 via-transparent to-transparent md:hidden" />
         <div className="flex w-full max-w-2xl flex-col items-start px-5 py-6 text-left text-ink-foreground sm:px-8 md:px-10 md:py-6">
-          <span className="inline-flex rounded-full border border-ink-foreground/25 bg-ink-foreground/10 px-3 py-1 text-xs backdrop-blur animate-rise">{first ? `Welcome back, ${first}` : "Your career journey starts here"}</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/20 bg-ink/70 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-amber-100 uppercase backdrop-blur animate-rise">
+            {first && <Star aria-hidden="true" className="size-3 fill-amber-300 text-amber-300" />}
+            {first ? `Welcome back, ${first}` : "Your career journey starts here"}
+          </span>
           <h1 className="mt-3 text-2xl font-bold leading-tight md:text-3xl animate-rise [animation-delay:100ms]">Find the right opportunities,<br /><span className="text-gradient">build the right skills.</span></h1>
           <p className="mt-3 max-w-lg text-sm opacity-85 animate-rise [animation-delay:200ms]">Find jobs, improve your skills, prepare for interviews, and manage your applications — all in one place.</p>
           <div className="mt-5 flex flex-wrap gap-2.5 animate-rise [animation-delay:300ms]">

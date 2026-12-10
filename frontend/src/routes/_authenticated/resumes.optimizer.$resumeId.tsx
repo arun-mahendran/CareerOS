@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  CreditCard,
   FileDown,
   Loader2,
   LockKeyhole,
@@ -286,7 +285,22 @@ function ResumeOptimizerPage() {
     <>
       <PageHeader
         eyebrow="Resume Studio"
-        title={analysis ? "Resume Analysis" : "AI Resume Optimizer"}
+        title={
+          <span className="inline-flex flex-wrap items-center gap-3">
+            {analysis ? "Resume Analysis" : "AI Resume Optimizer"}
+            {analysis && subscriptionQuery.data?.plan === "PREMIUM" && (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-100 px-3 py-1 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-200/80 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
+                onClick={() => navigate({ to: "/premium" })}
+                aria-label="Premium · Unlimited. Manage plan"
+              >
+                <Sparkles className="size-4" />
+                Premium · Unlimited
+              </button>
+            )}
+          </span>
+        }
         sub={
           analysis
             ? "Explore your resume readiness, keyword coverage and evidence-grounded recommendations."
@@ -349,76 +363,65 @@ function ResumeOptimizerPage() {
         </div>
       </div>
 
-      {USE_API && (
-        <section className="mb-6 max-w-3xl rounded-xl border bg-card p-4 shadow-soft">
-          {subscriptionQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Checking analysis access…</p>
-          ) : subscriptionQuery.isError ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-destructive">
-                {subscriptionQuery.error instanceof ApiError
-                  ? subscriptionQuery.error.message
-                  : "Analysis usage could not be loaded."}{" "}
-                New analysis is paused until access can be verified.
-              </span>
-              <button
-                className="font-medium text-primary underline"
-                disabled={subscriptionQuery.isFetching}
-                onClick={() => subscriptionQuery.refetch()}
-              >
-                {subscriptionQuery.isFetching ? "Retrying…" : "Retry"}
-              </button>
-            </div>
-          ) : subscriptionQuery.data?.plan === "PREMIUM" ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold">Premium · Unlimited resume analysis</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {subscriptionQuery.data.current_period_end
-                    ? `Access through ${new Date(subscriptionQuery.data.current_period_end).toLocaleDateString()}.`
-                    : "Your Premium plan is active."}
-                </p>
-              </div>
-              <button className={button} onClick={() => navigate({ to: "/premium" })}>
-                <CreditCard className="size-4" /> Manage plan
-              </button>
-            </div>
-          ) : subscriptionQuery.data ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold">Free plan</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {subscriptionQuery.data.used_free_credits} of{" "}
-                    {subscriptionQuery.data.total_free_credits} analyses used ·{" "}
-                    {subscriptionQuery.data.remaining_free_credits} remaining
-                  </p>
-                </div>
-                <span className="text-xs font-medium text-muted-foreground">
-                  {subscriptionQuery.data.remaining_free_credits === 1
-                    ? "Your last free analysis"
-                    : "Account-based usage"}
+      {USE_API &&
+        (subscriptionQuery.isLoading ||
+          subscriptionQuery.isError ||
+          subscriptionQuery.data?.plan !== "PREMIUM") && (
+          <section className="mb-6 max-w-3xl rounded-xl border bg-card p-4 shadow-soft">
+            {subscriptionQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">Checking analysis access…</p>
+            ) : subscriptionQuery.isError ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="text-destructive">
+                  {subscriptionQuery.error instanceof ApiError
+                    ? subscriptionQuery.error.message
+                    : "Analysis usage could not be loaded."}{" "}
+                  New analysis is paused until access can be verified.
                 </span>
+                <button
+                  className="font-medium text-primary underline"
+                  disabled={subscriptionQuery.isFetching}
+                  onClick={() => subscriptionQuery.refetch()}
+                >
+                  {subscriptionQuery.isFetching ? "Retrying…" : "Retry"}
+                </button>
               </div>
-              <Progress
-                className="mt-3"
-                value={
-                  subscriptionQuery.data.total_free_credits
-                    ? (subscriptionQuery.data.used_free_credits * 100) /
-                      subscriptionQuery.data.total_free_credits
-                    : 100
-                }
-              />
-              {subscriptionQuery.data.remaining_free_credits === 1 && (
-                <p className="mt-2 text-xs text-warning">
-                  One free analysis remains. Your previous results and resume editing stay available
-                  after it is used.
-                </p>
-              )}
-            </>
-          ) : null}
-        </section>
-      )}
+            ) : subscriptionQuery.data ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">Free plan</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {subscriptionQuery.data.used_free_credits} of{" "}
+                      {subscriptionQuery.data.total_free_credits} analyses used ·{" "}
+                      {subscriptionQuery.data.remaining_free_credits} remaining
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {subscriptionQuery.data.remaining_free_credits === 1
+                      ? "Your last free analysis"
+                      : "Account-based usage"}
+                  </span>
+                </div>
+                <Progress
+                  className="mt-3"
+                  value={
+                    subscriptionQuery.data.total_free_credits
+                      ? (subscriptionQuery.data.used_free_credits * 100) /
+                        subscriptionQuery.data.total_free_credits
+                      : 100
+                  }
+                />
+                {subscriptionQuery.data.remaining_free_credits === 1 && (
+                  <p className="mt-2 text-xs text-warning">
+                    One free analysis remains. Your previous results and resume editing stay
+                    available after it is used.
+                  </p>
+                )}
+              </>
+            ) : null}
+          </section>
+        )}
 
       {subscriptionQuery.data?.upgrade_required && (
         <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-5">
@@ -574,8 +577,13 @@ function ResumeOptimizerPage() {
               onSave={() => saveVersion.mutate()}
             />
           )}
+        </div>
 
-          <section className="rounded-xl border bg-card p-5 shadow-soft">
+        <div className="min-w-0">
+          <div className="h-[calc(100vh-6.5rem)] min-h-[520px]">
+            <ResumePreview ref={documentRef} data={data} template={record.template} />
+          </div>
+          <section className="mt-5 rounded-xl border bg-card p-5 shadow-soft">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold">Version history</h2>
@@ -634,12 +642,6 @@ function ResumeOptimizerPage() {
               </div>
             ) : null}
           </section>
-        </div>
-
-        <div className="min-w-0">
-          <div className="sticky top-20 h-[calc(100vh-6.5rem)] min-h-[520px]">
-            <ResumePreview ref={documentRef} data={data} template={record.template} />
-          </div>
         </div>
       </div>
       <AlertDialog

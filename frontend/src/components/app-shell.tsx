@@ -427,7 +427,17 @@ function ProfileMenu({
   );
 }
 
-export function PageHeader({ eyebrow, title, sub, right }: { eyebrow: string; title: string; sub?: string; right?: ReactNode }) {
+export function PageHeader({
+  eyebrow,
+  title,
+  sub,
+  right,
+}: {
+  eyebrow: string;
+  title: ReactNode;
+  sub?: string;
+  right?: ReactNode;
+}) {
   return (
     <div className="mb-10 flex flex-wrap items-end justify-between gap-4 animate-rise">
       <div>
