@@ -18,7 +18,7 @@ app = FastAPI(
     docs_url="/docs",
     openapi_tags=[{"name": n} for n in (
         "Authentication", "Users", "Jobs", "Companies", "Skill Gap", "Roadmap", "Resources", "Resumes",
-        "Interviews", "Applications", "Calendar", "Notifications", "Analytics", "Subscription", "Admin")],
+        "Interviews", "Applications", "Calendar", "Notifications", "Analytics", "AI", "Subscription", "Admin")],
 )
 
 app.add_middleware(

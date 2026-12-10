@@ -9,6 +9,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import type { AssistantMessage, AssistantReply, AssistantStatus } from "@/lib/ai/assistant.types";
 import { API_BASE, ApiError, request, tokens, type ApiUser } from "./api";
 
 export const USE_API = !!API_BASE;
@@ -395,6 +396,9 @@ export const notifications = {
 };
 
 export const ai = {
+  assistantStatus: () => request<AssistantStatus>("/ai/assistant/status"),
+  assistantChat: (messages: AssistantMessage[]) =>
+    request<AssistantReply>("/ai/assistant", { method: "POST", body: { messages } }),
   interviewFeedback: (d: object) =>
     request<{ ok: true; data: Record<string, string | string[]> } | { ok: false; error: string }>(
       "/ai/interview/feedback",

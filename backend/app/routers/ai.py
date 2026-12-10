@@ -10,7 +10,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -62,6 +62,28 @@ class ResumeAnalysisIn(BaseModel):
         return value
 
 
+class AssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Message content cannot be blank.")
+        return value.strip()
+
+
+class AssistantChatIn(BaseModel):
+    messages: list[AssistantMessage] = Field(min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def validate_turns(self):
+        if self.messages[0].role != "user" or self.messages[-1].role != "user":
+            raise ValueError("Conversation must start and end with a user message.")
+        return self
+
+
 def _run(prompt: str) -> dict:
     fut = _pool.submit(ai_service._json, prompt)  # grounding rules are prepended inside ai_service
     try:
@@ -78,7 +100,7 @@ def _run_ai(fn, *args, timeout_seconds: int):
     try:
         return fut.result(timeout=timeout_seconds + 5)
     except FutureTimeout:
-        raise HTTPException(504, "The AI took too long to respond. Please try again.")
+        raise HTTPException(504, ai_service.ASSISTANT_TIMEOUT_MESSAGE)
 
 
 def _safe(fn):
@@ -90,6 +112,32 @@ def _safe(fn):
 
 def _ctx(d: InterviewIn) -> str:
     return f"Question type: {d.kind}\nTopic: {d.topic}\n" + (f"Target role: {d.role}\n" if d.role else "") + f"Question: {d.question}\n"
+
+
+@router.get("/assistant/status")
+def assistant_status(_: CurrentUser):
+    configured = bool(get_settings().GEMINI_API_KEY.strip())
+    return {
+        "configured": configured,
+        "missing_env": None if configured else "GEMINI_API_KEY",
+    }
+
+
+@router.post("/assistant")
+def career_assistant(body: AssistantChatIn, _: CurrentUser):
+    settings = get_settings()
+    if not settings.GEMINI_API_KEY.strip():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "CareerOS AI is not configured. Set GEMINI_API_KEY on the API server.",
+        )
+    messages = [message.model_dump() for message in body.messages]
+    answer = _run_ai(
+        ai_service.career_assist,
+        messages,
+        timeout_seconds=settings.ASSISTANT_TIMEOUT_SECONDS,
+    )
+    return {"ok": True, "answer": answer}
 
 
 @router.post("/interview/feedback")

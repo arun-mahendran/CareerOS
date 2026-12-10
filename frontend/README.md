@@ -41,6 +41,7 @@ VITE_API_URL=http://localhost:8000/api/v1
 ```
 
 Follow [backend/README.md](../backend/README.md) for PostgreSQL, migrations, authentication, Google sign-in, AI and server setup. Keep database credentials, JWT secrets, Google client secrets, Gemini keys and SMTP credentials in the backend environment only.
+With `VITE_API_URL` set, CareerOS AI chat uses the FastAPI Gemini provider and the backend-only `GEMINI_API_KEY`. Without `VITE_API_URL`, its authenticated server function uses the existing Lovable AI gateway and requires `LOVABLE_API_KEY` in the server runtime. Never expose either provider key through a `VITE_` variable or browser code.
 
 Real listings require configured official company boards and a running FastAPI server. Run `python -m app.worker` from `backend` in a separate terminal for scheduled synchronization. The npm migration does not change job adapters, endpoints, search/filter behavior, notification counts, session handling or the UI. No demo accounts, sample jobs or fabricated platform figures are included; without a server connection, job and admin pages explain that live data is unavailable.
 

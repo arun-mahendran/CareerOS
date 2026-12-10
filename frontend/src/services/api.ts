@@ -94,7 +94,9 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
     let details: unknown;
     try {
       const j = (await res.json()) as { error?: { message?: string; details?: unknown } };
-      if (j.error?.message && res.status < 500) msg = j.error.message;
+      if (j.error?.message && (res.status < 500 || (res.status >= 502 && res.status <= 504))) {
+        msg = j.error.message;
+      }
       details = j.error?.details;
     } catch { /* non-JSON */ }
     if (res.status === 401) tokens.clear();

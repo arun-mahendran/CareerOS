@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
-import { Send, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { AlertCircle, LoaderCircle, Send, Sparkles } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,12 +11,35 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { assistantStatus, sendAssistantMessage } from "@/lib/ai/assistant.functions";
+import type { AssistantMessage } from "@/lib/ai/assistant.types";
+import { ApiError } from "@/services/api";
+import { ai, USE_API } from "@/services/backend";
 
 const SUGGESTED_PROMPTS = [
-  "Analyze my resume for this role",
-  "Find skill gaps for my target role",
-  "Draft a professional outreach message",
+  "How can I tailor my resume to a role?",
+  "What skills should I build for frontend roles?",
+  "How should I prepare for an interview?",
 ];
+
+function recentConversation(messages: AssistantMessage[]) {
+  const recent = messages.slice(-12);
+  return recent[0]?.role === "assistant" ? recent.slice(1) : recent;
+}
+
+function errorText(error: unknown) {
+  if (error instanceof ApiError && Array.isArray(error.details)) {
+    const fields = error.details.flatMap((detail) => {
+      if (!detail || typeof detail !== "object") return [];
+      const { field, message } = detail as { field?: unknown; message?: unknown };
+      return typeof field === "string" && typeof message === "string"
+        ? [`${field}: ${message}`]
+        : [];
+    });
+    if (fields.length) return `${error.message} (${fields.join("; ")})`;
+  }
+  return error instanceof Error ? error.message : "CareerOS AI couldn't respond. Please try again.";
+}
 
 export function AiAssistantPanel({
   children,
@@ -25,10 +50,85 @@ export function AiAssistantPanel({
   context: string;
   name: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<AssistantMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [failedConversation, setFailedConversation] = useState<AssistantMessage[] | null>(null);
+  const requestInFlightRef = useRef(false);
   const firstName = name.trim().split(/\s+/)[0];
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const endOfMessagesRef = useRef<HTMLDivElement>(null);
+  const hostedStatus = useServerFn(assistantStatus);
+  const hostedChat = useServerFn(sendAssistantMessage);
+
+  const statusQuery = useQuery({
+    queryKey: ["ai", "assistant", "status", USE_API],
+    queryFn: () => (USE_API ? ai.assistantStatus() : hostedStatus()),
+    enabled: open,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const configured = statusQuery.data?.configured === true;
+  const canSend = configured && !sending;
+  const availability = statusQuery.isPending
+    ? "Checking"
+    : statusQuery.isError
+      ? "Status unknown"
+      : configured
+        ? "Configured"
+        : "Not configured";
+
+  useEffect(() => {
+    if (open) endOfMessagesRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+  }, [chatError, messages, open, sending, statusQuery.data]);
+
+  async function submitConversation(conversation: AssistantMessage[]) {
+    if (requestInFlightRef.current) return;
+    requestInFlightRef.current = true;
+    setSending(true);
+    setChatError(null);
+    setFailedConversation(null);
+    try {
+      const result = USE_API
+        ? await ai.assistantChat(conversation)
+        : await hostedChat({ data: { messages: conversation } });
+      if (!result.ok) throw new Error(result.error);
+      if (!result.answer.trim()) throw new Error("CareerOS AI returned an empty response.");
+      setMessages((current) => [...current, { role: "assistant", content: result.answer }]);
+    } catch (error) {
+      setFailedConversation(conversation);
+      setChatError(errorText(error));
+    } finally {
+      requestInFlightRef.current = false;
+      setSending(false);
+    }
+  }
+
+  function sendMessage(content: string) {
+    const trimmed = content.trim();
+    if (!trimmed || !canSend || requestInFlightRef.current) return;
+    const conversation = recentConversation([
+      ...messages,
+      { role: "user", content: trimmed },
+    ]);
+    setMessages((current) => [...current, { role: "user", content: trimmed }]);
+    setInput("");
+    void submitConversation(conversation);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    sendMessage(input);
+  }
+
+  function selectPrompt(prompt: string) {
+    sendMessage(prompt);
+  }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent
         overlayClassName="bg-black/30 md:bg-transparent"
@@ -43,10 +143,18 @@ export function AiAssistantPanel({
               <DialogTitle className="text-base">CareerOS AI</DialogTitle>
               <span
                 role="status"
-                className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  configured
+                    ? "bg-success/10 text-success"
+                    : "bg-muted text-muted-foreground"
+                }`}
               >
-                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
-                Chat unavailable
+                <span
+                  className={`size-1.5 rounded-full ${
+                    configured ? "bg-success" : "bg-muted-foreground/60"
+                  }`}
+                />
+                {availability}
               </span>
             </div>
             <DialogDescription className="mt-1 truncate text-xs">
@@ -56,6 +164,33 @@ export function AiAssistantPanel({
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {statusQuery.isPending && (
+            <p role="status" className="mb-4 text-xs text-muted-foreground">
+              Checking AI service configuration…
+            </p>
+          )}
+          {statusQuery.isError && (
+            <div role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <p>Couldn’t check whether CareerOS AI is configured.</p>
+              <button
+                type="button"
+                className="mt-2 text-xs font-medium text-primary underline"
+                onClick={() => void statusQuery.refetch()}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {statusQuery.data && !configured && (
+            <div role="alert" className="mb-4 rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm">
+              CareerOS AI chat isn’t configured. Set{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-xs">
+                {statusQuery.data.missing_env}
+              </code>{" "}
+              on the server to enable messages.
+            </div>
+          )}
+
           <div className="flex items-start gap-3">
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
               <Sparkles className="size-4" />
@@ -65,57 +200,129 @@ export function AiAssistantPanel({
                 {firstName ? `Hi ${firstName}! Welcome to CareerOS AI.` : "Welcome to CareerOS AI."}
               </p>
               <p className="mt-1 text-muted-foreground">
-                General chat isn’t available yet, so messages can’t be sent or answered here.
-                Existing resume and interview workflows have their own AI actions.
+                Ask about careers, resumes, job searching, skills, or interviews. I only know the
+                details you share in this conversation.
               </p>
             </div>
           </div>
 
-          <div className="mt-6">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">
-              Suggested career prompts
-            </p>
-            <div className="flex flex-col items-start gap-2">
-              {SUGGESTED_PROMPTS.map((prompt) => (
-                <span
-                  key={prompt}
-                  className="rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground"
-                >
-                  {prompt}
-                </span>
-              ))}
+          {messages.length === 0 && (
+            <div className="mt-6">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Suggested career prompts
+              </p>
+              <div className="flex flex-col items-start gap-2">
+                {SUGGESTED_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={!canSend}
+                    onClick={() => selectPrompt(prompt)}
+                    className="rounded-full border bg-card px-3 py-1.5 text-left text-xs transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+
+          {messages.length > 0 && (
+            <div
+              role="log"
+              aria-label="CareerOS AI conversation"
+              aria-live="polite"
+              className="mt-6 space-y-4"
+            >
+              {messages.map((message, index) => (
+                <div
+                  key={`${message.role}-${index}`}
+                  className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                    message.role === "user"
+                      ? "ml-auto rounded-br-sm bg-primary text-primary-foreground"
+                      : "rounded-tl-sm border bg-muted/40"
+                  }`}
+                >
+                  {message.content}
+                </div>
+              ))}
+              {sending && (
+                <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <LoaderCircle className="size-4 animate-spin" />
+                  CareerOS AI is responding…
+                </div>
+              )}
+              {chatError && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                  <div>
+                    <p>{chatError}</p>
+                    {failedConversation && configured && (
+                      <button
+                        type="button"
+                        disabled={!canSend}
+                        className="mt-2 text-xs font-medium text-primary underline"
+                        onClick={() => void submitConversation(failedConversation)}
+                      >
+                        Retry message
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div ref={endOfMessagesRef} />
+            </div>
+          )}
         </div>
 
-        <div className="shrink-0 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <p className="mb-2 text-xs text-muted-foreground">
-            Chat is unavailable until a general assistant service is configured.
-          </p>
+        <form
+          onSubmit={handleSubmit}
+          className="shrink-0 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        >
           <div className="rounded-xl border bg-card p-2 shadow-sm">
             <Textarea
+              ref={composerRef}
               aria-label="Message CareerOS AI"
-              aria-describedby="ai-chat-unavailable"
-              disabled
+              aria-describedby="ai-chat-status"
+              disabled={!canSend}
+              maxLength={2000}
               rows={1}
-              placeholder="Ask anything about your career..."
-              className="min-h-10 resize-none border-0 px-2 py-2 text-sm shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-70"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder={
+                configured
+                  ? "Ask anything about your career..."
+                  : "Chat unavailable until the service is configured"
+              }
+              className="min-h-10 max-h-32 resize-y border-0 px-2 py-2 text-sm shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-70"
             />
             <div className="mt-1 flex items-center justify-between gap-3">
-              <span id="ai-chat-unavailable" className="text-[11px] text-muted-foreground">
-                Messaging isn’t connected.
+              <span id="ai-chat-status" className="text-[11px] text-muted-foreground">
+                {configured
+                  ? "Only details in this conversation are shared."
+                  : "Messaging is unavailable until configured."}
               </span>
               <button
-                type="button"
+                type="submit"
                 aria-label="Send message"
-                disabled
-                className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground opacity-50"
+                disabled={!canSend || !input.trim()}
+                className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Send className="size-4" />
+                {sending ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}
               </button>
             </div>
           </div>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

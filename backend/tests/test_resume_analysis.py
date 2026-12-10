@@ -26,7 +26,7 @@ def test_ai_client_uses_the_requested_provider_timeout(monkeypatch):
 
     ai_service._client(timeout_seconds=90)
 
-    assert client_options["http_options"] == {"timeout": 90}
+    assert client_options["http_options"] == {"timeout": 90_000}
 
 
 def test_resume_analysis_endpoint_returns_grounded_suggestions_and_keyword_coverage(monkeypatch):

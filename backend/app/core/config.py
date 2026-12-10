@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     AI_TIMEOUT_SECONDS: int = 30
+    ASSISTANT_TIMEOUT_SECONDS: int = Field(60, gt=0)
     RESUME_ANALYSIS_TIMEOUT_SECONDS: int = Field(90, gt=0)
     FREE_RESUME_ANALYSIS_CREDITS: int = Field(3, ge=0)
     RAZORPAY_KEY_ID: str = ""

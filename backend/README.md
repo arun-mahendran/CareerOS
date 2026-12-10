@@ -95,6 +95,14 @@ The owner is always the signed-in user; client-sent `user_id` is ignored.
 
 ## AI and subscription usage
 
+The authenticated CareerOS assistant uses `GET /api/v1/ai/assistant/status` to report whether
+`GEMINI_API_KEY` is configured and `POST /api/v1/ai/assistant` for bounded, multi-turn career guidance.
+It reuses the server-side Gemini provider, does not read profile or resume records, and does not consume
+resume-analysis credits. The assistant uses only details explicitly shared in the conversation. Its provider
+request timeout defaults to 60 seconds and can be overridden with the backend-only
+`ASSISTANT_TIMEOUT_SECONDS` setting; a provider timeout returns HTTP 504 rather than a generic 502.
+Assistant calls make one provider attempt and cap generated output at 1,024 tokens; retries are explicit in the UI.
+
 `POST /api/v1/ai/resume/analyze` requires an owned `resume_id` and unique `request_id`. It reserves a free
 analysis transactionally, consumes a credit only after a successful result, and persists the report so
 reopening it with `GET /api/v1/ai/resume/{resume_id}/analysis/latest` does not use another credit.
