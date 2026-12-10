@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Loader2, ShieldCheck } from "lucide-react";
+import { Check, Crown, Loader2, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -201,11 +201,20 @@ function Premium() {
         </div>
       )}
       {status && (
-        <section className="mb-6 max-w-4xl rounded-2xl border bg-card p-5 shadow-soft">
+        <section
+          className={`mb-6 max-w-4xl rounded-2xl border bg-card p-5 shadow-soft ${
+            status.plan === "PREMIUM"
+              ? "border-l-4 border-amber-300/80 border-l-amber-500 bg-gradient-to-r from-amber-50/90 via-card to-card dark:border-amber-400/40 dark:border-l-amber-400 dark:from-amber-400/10"
+              : ""
+          }`}
+        >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="eyebrow">Current plan</p>
-              <h2 className="mt-1 text-xl font-semibold">
+              <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold">
+                {status.plan === "PREMIUM" && (
+                  <Crown className="size-5 text-amber-500" aria-hidden="true" />
+                )}
                 {status.plan === "PREMIUM" ? "CareerOS Premium" : "CareerOS Free"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -214,6 +223,11 @@ function Premium() {
                   ` · Premium access through ${new Date(status.current_period_end).toLocaleDateString()}`}
               </p>
             </div>
+            {status.plan === "PREMIUM" && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300">
+                <Check className="size-3.5" aria-hidden="true" /> Active plan
+              </span>
+            )}
           </div>
           {status.plan === "FREE" && (
             <div className="mt-5 max-w-xl">
@@ -248,10 +262,12 @@ function Premium() {
             ]
           }
         />
-        <section className="rounded-2xl border border-primary/30 bg-card p-6 shadow-soft">
+        <section className="rounded-2xl border border-amber-400/80 bg-gradient-to-br from-amber-50/80 via-card to-white p-6 shadow-[0_8px_28px_-16px_rgba(217,119,6,0.55)] dark:from-amber-400/10 dark:via-card dark:to-card">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs text-primary">CareerOS Premium</p>
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                CareerOS Premium
+              </p>
               <h2 className="mt-1 font-display text-2xl font-bold">
                 {premium ? priceLabel(premium.price_paise, premium.currency) : "—"}
               </h2>
@@ -260,8 +276,8 @@ function Premium() {
               </p>
             </div>
             {status?.plan === "PREMIUM" ? (
-              <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
-                Current plan
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300">
+                <Crown className="size-3.5" aria-hidden="true" /> Current plan
               </span>
             ) : null}
           </div>
@@ -276,12 +292,13 @@ function Premium() {
               ]
             ).map((feature) => (
               <li key={feature} className="flex items-start gap-2">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" /> {feature}
+                <Check className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />{" "}
+                {feature}
               </li>
             ))}
           </ul>
           <Button
-            className="mt-6 w-full"
+            className="mt-6 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 text-amber-950 shadow-[0_8px_18px_-8px_rgba(217,119,6,0.65)] hover:from-amber-600 hover:via-amber-500 hover:to-yellow-600 hover:text-amber-950"
             disabled={
               !USE_API ||
               !plansQuery.data?.checkout_available ||
