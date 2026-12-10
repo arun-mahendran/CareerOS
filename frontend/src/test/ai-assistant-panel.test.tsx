@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiAssistantPanel } from "@/components/ai-assistant-panel";
 import { ApiError } from "@/services/api";
 
-const { assistantStatusMock, assistantChatMock } = vi.hoisted(() => ({
+const { assistantStatusMock, assistantChatMock, hostedPanelModuleMock } = vi.hoisted(() => ({
   assistantStatusMock: vi.fn(),
   assistantChatMock: vi.fn(),
+  hostedPanelModuleMock: vi.fn(),
 }));
 
 vi.mock("@/services/backend", () => ({
@@ -25,6 +26,11 @@ vi.mock("@/lib/ai/assistant.functions", () => ({
 vi.mock("@tanstack/react-start", () => ({
   useServerFn: (serverFunction: unknown) => serverFunction,
 }));
+
+vi.mock("@/components/hosted-ai-assistant-panel", () => {
+  hostedPanelModuleMock();
+  return { HostedAiAssistantPanel: () => null };
+});
 
 beforeEach(() => {
   assistantStatusMock.mockReset();
@@ -49,6 +55,12 @@ function renderPanel() {
 }
 
 describe("AI assistant panel", () => {
+  it("does not load hosted server functions when using the FastAPI backend", () => {
+    renderPanel();
+
+    expect(hostedPanelModuleMock).not.toHaveBeenCalled();
+  });
+
   it("reports missing provider configuration and closes with Escape, restoring trigger focus", async () => {
     assistantStatusMock.mockResolvedValue({
       configured: false,
