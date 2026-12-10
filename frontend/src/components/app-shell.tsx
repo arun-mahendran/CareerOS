@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
+  Menu,
 } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { AiAssistantPanel } from "@/components/ai-assistant-panel";
@@ -55,22 +56,45 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 
-const NAV = [
-  { to: "/dashboard", label: "Overview", icon: LayoutGrid },
-  { to: "/jobs", label: "Opportunities", icon: Compass },
-  { to: "/skills", label: "Skill gaps", icon: Target },
-  { to: "/roadmap", label: "Roadmap", icon: Map },
-  { to: "/applications", label: "Applications", icon: KanbanSquare },
-  { to: "/companies", label: "Companies", icon: Building2 },
-  { to: "/learning", label: "Learning hub", icon: BookOpen },
-  { to: "/resumes", label: "Resume", icon: FileText },
-  { to: "/interviews", label: "Interview prep", icon: MessagesSquare },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays },
-  { to: "/analytics", label: "Analytics", icon: BarChart3 },
-  { to: "/settings", label: "Settings", icon: Settings },
-  { to: "/premium", label: "Premium", icon: Sparkles },
+const NAV_GROUPS = [
+  {
+    label: "Navigate",
+    items: [
+      { to: "/dashboard", label: "Overview", icon: LayoutGrid },
+      { to: "/jobs", label: "Opportunities", icon: Compass },
+      { to: "/applications", label: "Applications", icon: KanbanSquare },
+      { to: "/companies", label: "Companies", icon: Building2 },
+    ],
+  },
+  {
+    label: "Career Growth",
+    items: [
+      { to: "/skills", label: "Skill gaps", icon: Target },
+      { to: "/roadmap", label: "Roadmap", icon: Map },
+      { to: "/learning", label: "Learning hub", icon: BookOpen },
+      { to: "/resumes", label: "Resume", icon: FileText },
+      { to: "/interviews", label: "Interview prep", icon: MessagesSquare },
+    ],
+  },
+  {
+    label: "Tools & Insights",
+    items: [
+      { to: "/calendar", label: "Calendar", icon: CalendarDays },
+      { to: "/analytics", label: "Analytics", icon: BarChart3 },
+    ],
+  },
+  {
+    label: "Workspace",
+    items: [
+      { to: "/settings", label: "Settings", icon: Settings },
+      { to: "/premium", label: "Premium", icon: Sparkles },
+    ],
+  },
 ] as const;
+const NAV = NAV_GROUPS.flatMap(({ items }) => items);
 
 const ADMIN_NAV_ITEMS = [
   { to: "/admin", label: "Admin home", icon: ShieldCheck },
@@ -81,8 +105,85 @@ const ADMIN_NAV_ITEMS = [
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
+function SidebarNavigation({
+  collapsed = false,
+  onNavigate,
+  fill = false,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+  fill?: boolean;
+}) {
+  return (
+    <nav
+      aria-label="Primary navigation"
+      className={cn(
+        "sidebar-navigation mt-3",
+        fill
+          ? "flex min-h-0 flex-1 flex-col justify-between"
+          : "space-y-2.5",
+      )}
+    >
+      {NAV_GROUPS.map((group) => (
+        <section key={group.label}>
+          <p
+            className={cn(
+              "sidebar-navigation-heading mb-1 h-3 px-2.5 text-[10px] leading-3 font-semibold uppercase tracking-widest text-muted-foreground transition-opacity duration-150",
+              collapsed
+                ? "whitespace-nowrap opacity-0"
+                : "delay-150 opacity-100",
+            )}
+          >
+            {group.label}
+          </p>
+          <div className="sidebar-navigation-items flex flex-col gap-0.5">
+            {group.items.map(({ to, label, icon: Icon }) => (
+              <Tooltip key={to}>
+                <TooltipTrigger asChild>
+                  <Link
+                    to={to}
+                    onClick={onNavigate}
+                    className={cn(
+                      "sidebar-navigation-link relative flex h-7.5 items-center rounded-lg px-2.5 text-sm leading-5 text-sidebar-foreground transition-colors hover:bg-sidebar-accent",
+                      collapsed ? "justify-center gap-0" : "gap-2.5",
+                    )}
+                    activeProps={{
+                      className:
+                        "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
+                    }}
+                  >
+                    <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
+                    <span
+                      className={cn(
+                        "sidebar-navigation-label overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-150",
+                        collapsed
+                          ? "max-w-0 opacity-0"
+                          : "max-w-[12rem] delay-150 opacity-100",
+                      )}
+                    >
+                      {label}
+                    </span>
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="right"
+                  hidden={!collapsed}
+                  className="border border-border bg-popover text-popover-foreground shadow-soft"
+                >
+                  {label}
+                </TooltipContent>
+              </Tooltip>
+            ))}
+          </div>
+        </section>
+      ))}
+    </nav>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const signOut = useSessionLogout();
   const { data: profile } = useQuery(profileQuery);
   const qc = useQueryClient();
@@ -123,13 +224,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <TooltipProvider delayDuration={150}>
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-dvh overflow-hidden bg-background">
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-sidebar px-3 py-5 transition-[width] md:flex ${collapsed ? "w-16" : "w-60"}`}
+        className={cn(
+          "sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r bg-sidebar px-3 py-2.5 transition-[width] md:flex",
+          collapsed ? "w-16" : "w-60",
+        )}
       >
-        <div
-          className={`flex items-center px-2 ${collapsed ? "justify-center" : "justify-between"}`}
-        >
+        <div className={cn("flex h-9 shrink-0 items-center px-2", collapsed ? "justify-center" : "justify-between")}>
           {!collapsed && <Logo to="/dashboard" />}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -138,11 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setCollapsed(!collapsed)}
                 className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent"
               >
-                {collapsed ? (
-                  <PanelLeftOpen className="size-4" />
-                ) : (
-                  <PanelLeftClose className="size-4" />
-                )}
+                {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
               </button>
             </TooltipTrigger>
             <TooltipContent
@@ -153,30 +251,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </TooltipContent>
           </Tooltip>
         </div>
-        <nav className="mt-8 space-y-0.5">
-          {nav.map(({ to, label, icon: Icon }) => (
-            <Tooltip key={to}>
-              <TooltipTrigger asChild>
-                <Link
-                  to={to}
-                  className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent ${collapsed ? "justify-center" : ""}`}
-                  activeProps={{ className: "bg-sidebar-accent font-medium text-sidebar-accent-foreground" }}
-                >
-                  <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
-                  {!collapsed && label}
-                </Link>
-              </TooltipTrigger>
-              <TooltipContent
-                side="right"
-                hidden={!collapsed}
-                className="border border-border bg-popover text-popover-foreground shadow-soft"
-              >
-                {label}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </nav>
-        <div className="mt-auto border-t pt-4">
+        <SidebarNavigation collapsed={collapsed} fill />
+        <div className="mt-auto shrink-0 border-t pt-2.5">
           <ProfileMenu
             name={name}
             initials={initials}
@@ -187,17 +263,32 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between border-b px-5 py-3 md:hidden">
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <SheetContent side="left" className="flex h-dvh w-[min(18rem,85vw)] flex-col overflow-hidden bg-sidebar p-3">
+          <SheetTitle className="sr-only">CareerOS navigation</SheetTitle>
+          <div className="flex h-9 shrink-0 items-center px-1">
+            <SheetClose asChild>
+              <Logo to="/dashboard" />
+            </SheetClose>
+          </div>
+          <SidebarNavigation onNavigate={() => setMobileNavOpen(false)} />
+          <div className="mt-auto shrink-0 border-t pt-2.5">
+            <ProfileMenu name={name} initials={initials} signOut={signOut} premium={isPremium} />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b px-5 md:hidden">
           <Logo to="/dashboard" />
+          <button
+            aria-label="Open navigation"
+            onClick={() => setMobileNavOpen(true)}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+          >
+            <Menu className="size-5" />
+          </button>
         </div>
-        <nav className="flex gap-1 overflow-x-auto border-b px-3 py-2 md:hidden">
-          {nav.map(({ to, label }) => (
-            <Link key={to} to={to} className="shrink-0 rounded-md px-3 py-1.5 text-xs" activeProps={{ className: "bg-accent text-accent-foreground" }}>
-              {label}
-            </Link>
-          ))}
-        </nav>
         <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur-md md:px-6 lg:flex-nowrap lg:px-10 lg:py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <DropdownMenu>
@@ -293,7 +384,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ProfileMenu name={name} initials={initials} signOut={signOut} compact premium={isPremium} />
           </div>
         </header>
-        <main key={pathname} className="mx-auto max-w-6xl px-5 py-8 animate-rise md:px-10 md:py-10">{children}</main>
+        <main key={pathname} className="w-full min-w-0 px-5 py-8 animate-rise md:px-10 md:py-10">{children}</main>
       </div>
     </div>
     </TooltipProvider>

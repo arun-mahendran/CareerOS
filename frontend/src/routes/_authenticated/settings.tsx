@@ -31,7 +31,7 @@ function Settings() {
   return (
     <>
       <PageHeader eyebrow="Settings" title="Preferences" />
-      <div className="max-w-2xl space-y-4">
+      <div className="min-w-0 space-y-4">
         <section className="rounded-2xl border bg-card p-6 shadow-soft">
           <p className="eyebrow">Appearance</p>
           <div className="mt-4 flex items-center justify-between text-sm">

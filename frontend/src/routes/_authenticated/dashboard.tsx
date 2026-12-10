@@ -87,10 +87,12 @@ function Dashboard() {
           : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {recent.map((j, i) => {
               const st = statusOf(j.id);
+              const company = catalog.data?.companies.find((c) => c.id === j.companyId)
+                ?? catalog.data?.companies.find((c) => c.name === j.company);
               return (
                 <div key={j.id} className="lift relative flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-soft animate-rise" style={{ animationDelay: `${200 + i * 80}ms` }}>
                   <div className="flex min-w-0 items-start gap-3">
-                    <CompanyMark name={j.company} />
+                    <CompanyMark name={j.company} logo={company?.logo} />
                     <div className="min-w-0 flex-1">
                       <Link to="/jobs/$jobId" params={{ jobId: j.id }} className="block min-w-0">
                         <p className="line-clamp-2 break-words text-sm font-semibold leading-5 hover:text-primary [overflow-wrap:anywhere]">{j.title}</p>

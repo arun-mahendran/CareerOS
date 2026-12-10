@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { LIFECYCLE } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
@@ -67,7 +68,22 @@ export function MatchRing({ value, size = 44 }: { value: number; size?: number }
   );
 }
 
-export function CompanyMark({ name }: { name: string }) {
+export function CompanyMark({ name, logo }: { name: string; logo?: string }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  if (logo && !logoFailed) {
+    return (
+      <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background p-1">
+        <img
+          src={logo}
+          alt={`${name} logo`}
+          onError={() => setLogoFailed(true)}
+          className="size-full object-contain"
+        />
+      </span>
+    );
+  }
+
   return (
     <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-surface font-display text-sm font-bold">
       {name[0]}
