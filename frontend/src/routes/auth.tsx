@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { auth, USE_API } from "@/services/backend";
+import { ApiError } from "@/services/api";
 import { Logo } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { AuthJourney } from "@/components/auth-journey";
@@ -20,6 +21,11 @@ export const Route = createFileRoute("/auth")({
   }),
   component: AuthPage,
 });
+
+function isMaintenanceFailure(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 503 || !error.details || typeof error.details !== "object") return false;
+  return (error.details as { enabled?: unknown }).enabled === true;
+}
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -42,7 +48,9 @@ function AuthPage() {
     if (USE_API && oauthError) toast.error("Google sign-in didn't complete. Please try again.");
     if (USE_API && code) {
       window.history.replaceState(null, "", "/auth");
-      auth.completeGoogle(code).then(go, () => toast.error("Google sign-in expired. Please try again."));
+      auth.completeGoogle(code).then(go, (error) => {
+        if (!isMaintenanceFailure(error)) toast.error("Google sign-in expired. Please try again.");
+      });
     } else go();
     return auth.onChange((signedIn) => { if (signedIn) go(); });
   }, [navigate]);
@@ -61,7 +69,7 @@ function AuthPage() {
         toast.success("If an account exists for that email, a reset link is on its way.");
       }
     } catch (err) {
-      toast.error((err as Error).message);
+      if (!isMaintenanceFailure(err)) toast.error((err as Error).message);
     } finally {
       setBusy(false);
     }

@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.routers import DB, CurrentUser
 from app.schemas.auth import LoginIn, RefreshIn, RegisterIn, TokenOut
 from app.services import auth_service
+from app.services.maintenance_service import MaintenanceModeHTTPException
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -109,7 +110,8 @@ def google_callback(request: Request, db: DB, code: str | None = None, state: st
     front = f"{s.FRONTEND_URL.rstrip('/')}/auth"
 
     def fail(reason: str):
-        r = RedirectResponse(f"{front}?error={reason}")
+        destination = f"{front}?maintenance=1" if reason == "maintenance" else f"{front}?error={reason}"
+        r = RedirectResponse(destination)
         r.delete_cookie(STATE_COOKIE, path="/")
         return r
 
@@ -134,6 +136,8 @@ def google_callback(request: Request, db: DB, code: str | None = None, state: st
         return fail("google_unverified")
     try:
         login_code = auth_service.google_user(db, profile["sub"], profile["email"], profile.get("name", ""), profile.get("picture"))
+    except MaintenanceModeHTTPException:
+        return fail("maintenance")
     except HTTPException:
         return fail("account_disabled")
     r = RedirectResponse(f"{front}?code={login_code}")

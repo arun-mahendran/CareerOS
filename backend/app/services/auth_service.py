@@ -14,6 +14,7 @@ from app.core.security import (
     create_access_token, create_refresh_token, decode_token, hash_password, verify_password,
 )
 from app.models import ConnectedAccount, Notification, OAuthLoginCode, PasswordResetToken, Profile, Role, Subscription, User
+from app.services.maintenance_service import require_auth_allowed
 from app.utils import utcnow
 
 log = logging.getLogger("careeros.auth")
@@ -55,6 +56,7 @@ def _new_candidate(db: Session, email: str, name: str, password_hash: str, avata
 
 
 def register(db: Session, name: str, email: str, password: str) -> dict:
+    require_auth_allowed(db, Role.CANDIDATE)
     email = email.lower().strip()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
@@ -70,6 +72,7 @@ def login(db: Session, email: str, password: str) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled")
+    require_auth_allowed(db, user.role)
     return issue_tokens(user)
 
 
@@ -78,6 +81,7 @@ def refresh(db: Session, token: str) -> dict:
     user = db.get(User, payload["sub"])
     if not user or not user.is_active or payload.get("ver", 0) != user.token_version:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired")
+    require_auth_allowed(db, user.role)
     return issue_tokens(user)
 
 
@@ -92,6 +96,10 @@ def google_user(db: Session, sub: str, email: str, name: str, picture: str | Non
     email = email.lower().strip()
     link = db.scalar(select(ConnectedAccount).where(ConnectedAccount.provider == "google", ConnectedAccount.external_id == sub))
     user = db.get(User, link.user_id) if link else db.scalar(select(User).where(User.email == email))
+    if user:
+        require_auth_allowed(db, user.role)
+    else:
+        require_auth_allowed(db, Role.CANDIDATE)
     if not user:
         # Unusable random password: Google users sign in with Google (or set one via "Forgot password").
         user = _new_candidate(db, email, name or email.split("@")[0], hash_password(secrets.token_urlsafe(32)), picture)
@@ -116,6 +124,7 @@ def exchange_code(db: Session, code: str) -> dict:
     user = db.get(User, row.user_id)
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account not found or disabled")
+    require_auth_allowed(db, user.role)
     return issue_tokens(user)
 
 

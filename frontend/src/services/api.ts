@@ -65,7 +65,19 @@ async function tryRefresh(): Promise<boolean> {
     body: JSON.stringify({ refresh_token: rt }),
   })
     .then(async (r) => {
-      if (!r.ok) return false;
+      if (!r.ok) {
+        if (r.status === 503) {
+          try {
+            const j = (await r.json()) as { error?: { code?: string; details?: Record<string, unknown> } };
+            if (j.error?.code === "MAINTENANCE_MODE" && typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, {
+                detail: { ...j.error.details, enabled: true, method: "POST" },
+              }));
+            }
+          } catch { /* preserve the refresh failure behavior for non-JSON responses */ }
+        }
+        return false;
+      }
       const d = (await r.json()) as AuthResponse;
       if (generation !== credentialGeneration || tokens.refresh !== rt) return false;
       tokens.set(d.access_token, d.refresh_token);

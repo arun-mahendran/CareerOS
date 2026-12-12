@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.routers import ai, data, admin, admin_analytics, analytics, applications, auth, companies, interviews, jobs, maintenance, notifications, resumes, roadmap, skills, subscription, users
-from app.services.maintenance_service import DEFAULT_MAINTENANCE_MESSAGE, get_platform_settings, maintenance_payload
+from app.services.maintenance_service import DEFAULT_MAINTENANCE_MESSAGE, MaintenanceModeHTTPException, get_platform_settings, maintenance_payload
 
 log = logging.getLogger("careeros")
 settings = get_settings()
@@ -74,15 +74,19 @@ async def enforce_maintenance_mode(request: Request, call_next):
 
 
 # ---- Consistent error shape: {"error": {"status": int, "message": str, "details"?: any}} ----
-def _err(status: int, message: str, details=None) -> JSONResponse:
+def _err(status: int, message: str, details=None, code: str | None = None) -> JSONResponse:
     body = {"error": {"status": status, "message": message}}
     if details is not None:
         body["error"]["details"] = details
+    if code is not None:
+        body["error"]["code"] = code
     return JSONResponse(status_code=status, content=body)
 
 
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException):
+    if isinstance(exc, MaintenanceModeHTTPException):
+        return _err(exc.status_code, str(exc.detail), exc.maintenance_state, "MAINTENANCE_MODE")
     return _err(exc.status_code, str(exc.detail))
 
 

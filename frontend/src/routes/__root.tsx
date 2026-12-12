@@ -134,8 +134,11 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const clientRuntime = typeof window !== "undefined";
   const location = useRouterState({ select: (state) => state.location });
-  const maintenanceAdminLogin = location.pathname === "/auth"
+  const authRoute = location.pathname === "/auth";
+  const maintenanceAdminLogin = authRoute
     && new URLSearchParams(location.searchStr).get("maintenanceAdmin") === "1";
+  const maintenanceAuthBlocked = authRoute
+    && new URLSearchParams(location.searchStr).get("maintenance") === "1";
   const status = useQuery({
     queryKey: MAINTENANCE_QUERY_KEY,
     queryFn: platformMaintenance.status,
@@ -175,7 +178,11 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   if (profile.data?.role === "admin" && !profile.isPending) return children;
   if (status.isPending || profile.isPending) return <StatusLoading />;
   if (status.data?.enabled && profile.data?.role !== "admin") {
-    if (maintenanceAdminLogin) return children;
+    // Keep the login form usable while maintenance is active. Once a candidate
+    // credential attempt is rejected, the API event sets blockedAction and this
+    // gate switches to the maintenance page. Google callback failures carry an
+    // explicit maintenance marker so they land on that page immediately.
+    if (authRoute && (maintenanceAdminLogin || (!blockedAction && !maintenanceAuthBlocked))) return children;
     return <MaintenancePage status={status.data} blockedAction={blockedAction} retry={() => void status.refetch()} checking={status.isFetching} />;
   }
   if (status.isError) return <StatusUnavailable retry={() => void status.refetch()} />;
@@ -218,18 +225,16 @@ function MaintenancePage({ status, blockedAction, retry, checking }: {
   const supportEmail = status.support_email?.trim();
 
   return (
-    <main className="relative grid min-h-dvh place-items-center overflow-hidden bg-background px-4 py-10 sm:px-6" role="main">
+    <main className="relative grid min-h-dvh place-items-center overflow-hidden bg-background px-4 py-8 sm:px-6">
       <div aria-hidden="true" className="pointer-events-none absolute -top-36 left-1/2 size-[28rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
-      <section className="relative w-full max-w-xl rounded-3xl border bg-card p-6 shadow-soft sm:p-10">
+      <section className="relative w-full max-w-lg rounded-3xl border bg-card p-6 shadow-soft sm:p-8">
         <Logo />
-        <div className="mt-10 grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+        <div className="mt-8 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
           <Wrench className="size-6" aria-hidden="true" />
         </div>
-        <p className="mt-7 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Temporarily unavailable</p>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">We’ll be back soon.</h1>
-        <p className="mt-4 text-base leading-7 text-muted-foreground">
-          {status.message?.trim() || "CareerOS is temporarily unavailable while we make some updates. Please check back soon."}
-        </p>
+        <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Service update</p>
+        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">CareerOS is temporarily unavailable</h1>
+        {status.message?.trim() && <p className="mt-4 text-base leading-7 text-muted-foreground">{status.message.trim()}</p>}
         {etaText && (
           <div className="mt-6 rounded-xl border bg-background p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Estimated return</p>
@@ -246,11 +251,11 @@ function MaintenancePage({ status, blockedAction, retry, checking }: {
             Maintenance started before your last action could finish. That action was not saved; please try it again when CareerOS is available.
           </p>
         )}
-        <button type="button" onClick={retry} disabled={checking} className="mt-8 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60">
+        <button type="button" onClick={retry} disabled={checking} className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60 sm:w-auto">
           <RefreshCw className={`size-4 ${checking ? "animate-spin" : ""}`} /> Check again
         </button>
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          <a className="underline underline-offset-4" href="/auth?maintenanceAdmin=1">Administrator sign-in</a>
+        <p className="mt-5 text-center text-xs text-muted-foreground sm:text-left">
+          <a className="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" href="/auth">Back to login</a>
         </p>
       </section>
     </main>
