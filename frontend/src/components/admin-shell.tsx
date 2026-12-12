@@ -65,11 +65,13 @@ function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNa
                     to={to}
                     onClick={onNavigate}
                     activeOptions={{ exact: "exact" in rest }}
-                    className={cn("flex items-center gap-2.5 rounded-lg px-2.5 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent", fill ? "h-7.5" : "py-2", collapsed && "justify-center")}
+                    className={cn("flex items-center rounded-lg px-2.5 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent", fill ? "h-7.5" : "py-2", collapsed ? "justify-center gap-0" : "gap-2.5")}
                     activeProps={{ className: "bg-sidebar-accent font-medium text-sidebar-accent-foreground" }}
                   >
                     <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
-                    {!collapsed && label}
+                    <span className={cn("sidebar-navigation-label overflow-hidden whitespace-nowrap leading-5 transition-[max-width,opacity] duration-150", collapsed ? "max-w-0 opacity-0" : "max-w-[12rem] delay-150 opacity-100")}>
+                      {label}
+                    </span>
                   </Link>
                 </TooltipTrigger>
                 <TooltipContent
