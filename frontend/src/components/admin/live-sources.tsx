@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FlaskConical, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
-import { AdminPage, Confirm, Panel, StatusBadge, Pipeline, StatCard, btn, btnPrimary } from "@/components/admin/ui";
+import { AdminPage, Confirm, Panel, StatusBadge, StatCard, btn, btnPrimary } from "@/components/admin/ui";
 import { jobSources, type JobSourceRecord, type SyncResult } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
@@ -31,9 +31,11 @@ function describe(r: SyncResult) {
 
 /** Real job-source management backed by the CareerOS server. */
 export function LiveSources() {
+  const pageSize = 10;
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["admin", "job-sources"], queryFn: jobSources.list, refetchInterval: 30_000 });
   const [form, setForm] = useState({ provider: "greenhouse", board_token: "", company_name: "", careers_url: "", region: "global" });
+  const [page, setPage] = useState(1);
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "job-sources"] });
 
   const create = useMutation({
@@ -59,14 +61,15 @@ export function LiveSources() {
 
   const rows = list.data ?? [];
   const real = rows;
+  const pageCount = Math.max(1, Math.ceil(real.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const visible = real.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const healthy = real.filter((s) => s.monitored).length;
   const lastOk = real.map((s) => s.last_success_at).filter(Boolean).sort().at(-1) ?? null;
   const field = "rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
     <AdminPage live title="Job Sources" crumbs={[{ label: "Job Sources" }]} sub="Official company job boards CareerOS monitors for new roles.">
-      <Panel title="Monitoring workflow"><Pipeline active={1} /></Panel>
-
       <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_2fr]">
         <section className="rounded-xl border bg-card p-5 shadow-soft">
           <p className="text-xs text-muted-foreground">Monitored boards</p>
@@ -112,7 +115,7 @@ export function LiveSources() {
       )}
 
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {real.map((s) => (
+        {visible.map((s) => (
           <article key={s.id} className="rounded-xl border bg-card p-5 shadow-soft">
             <div className="flex items-start justify-between gap-3">
               <div><h3 className="font-medium">{s.name}</h3><p className="text-xs text-muted-foreground">{`${s.provider} · ${s.board_token}${s.region === "eu" ? " (EU)" : ""}`}</p></div>
@@ -151,6 +154,18 @@ export function LiveSources() {
           </article>
         ))}
       </div>
+      {real.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="text-muted-foreground">
+            Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, real.length)} of {real.length} boards
+          </span>
+          <div className="flex items-center gap-2">
+            <button className={btn} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
+            <span className="text-muted-foreground">Page {currentPage} of {pageCount}</span>
+            <button className={btn} disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
+          </div>
+        </div>
+      )}
     </AdminPage>
   );
 }
