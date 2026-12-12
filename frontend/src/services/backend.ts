@@ -442,7 +442,7 @@ export const subscription = {
       }
     >("/subscription/usage"),
   plans: () =>
-    request<{ plans: SubscriptionPlan[]; checkout_available: boolean }>("/subscription/plans"),
+    request<{ plans: SubscriptionPlan[]; checkout_available: boolean }>("/subscription/plans", { auth: false }),
   payments: () => request<{ payments: PaymentRecord[] }>("/subscription/payments"),
   payment: (id: string) =>
     request<PaymentRecord>(`/subscription/payments/${encodeURIComponent(id)}`),

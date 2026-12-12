@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -114,6 +114,12 @@ function RootComponent() {
           predicate: ({ queryKey }) => queryKey.length !== MAINTENANCE_QUERY_KEY.length
             || queryKey.some((part, index) => part !== MAINTENANCE_QUERY_KEY[index]),
         });
+      } else {
+        auth.invalidate();
+        const userQueries = { predicate: isUserQuery };
+        void queryClient.cancelQueries(userQueries).then(() => {
+          queryClient.removeQueries(userQueries);
+        });
       }
     });
   }, [router, queryClient]);
@@ -129,11 +135,41 @@ function RootComponent() {
 }
 
 const MAINTENANCE_QUERY_KEY = ["system", "maintenance"];
+const USER_QUERY_KEY_ROOTS = new Set([
+  "profile",
+  "saved_jobs",
+  "job-catalog",
+  "opportunities",
+  "opportunity",
+  "roadmap_progress",
+  "roadmap_progress_full",
+  "roadmap_prefs",
+  "roadmap_study_logs",
+  "user_skills",
+  "learning_resource_progress",
+  "resumes",
+  "interview_sessions",
+  "calendar_events",
+  "notifications",
+  "subscription",
+  "resume-analysis-latest",
+  "ai",
+  "admin",
+  "admin-analytics",
+]);
+
+function isUserQuery(query: Query) {
+  const root = query.queryKey[0];
+  return typeof root === "string" && USER_QUERY_KEY_ROOTS.has(root);
+}
 
 function MaintenanceGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const clientRuntime = typeof window !== "undefined";
   const location = useRouterState({ select: (state) => state.location });
+  const authenticatedRoute = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/_authenticated"),
+  });
   const publicLanding = location.pathname === "/";
   const authRoute = location.pathname === "/auth";
   const maintenanceAdminLogin = authRoute
@@ -148,7 +184,9 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
     refetchOnReconnect: false,
     retry: 1,
   });
-  const profile = useQuery({ ...profileQuery, enabled: USE_API && clientRuntime });
+  const profileEnabled = USE_API && clientRuntime && (authenticatedRoute || authRoute);
+  const profile = useQuery({ ...profileQuery, enabled: profileEnabled });
+  const profilePending = profileEnabled && profile.isPending;
   const [blockedAction, setBlockedAction] = useState(false);
 
   useEffect(() => {
@@ -175,13 +213,12 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   }, [status.data]);
 
   if (!USE_API) return children;
-  // Keep the public landing page visible while maintenance and profile checks
-  // run. A confirmed maintenance response still takes effect below.
-  if (publicLanding && (status.isPending || profile.isPending || status.isError)) return children;
-  if (authRoute && (status.isPending || profile.isPending)) return children;
+  // Keep the public landing page visible while the maintenance check runs.
+  if (publicLanding && (status.isPending || status.isError)) return children;
+  if (authRoute && (status.isPending || profilePending)) return children;
   if (!clientRuntime) return <StatusLoading />;
-  if (profile.data?.role === "admin" && !profile.isPending) return children;
-  if (status.isPending || profile.isPending) return <StatusLoading />;
+  if (profile.data?.role === "admin" && !profilePending) return children;
+  if (status.isPending || profilePending) return <StatusLoading />;
   if (status.data?.enabled && profile.data?.role !== "admin") {
     // Keep the login form usable while maintenance is active. Once a candidate
     // credential attempt is rejected, the API event sets blockedAction and this

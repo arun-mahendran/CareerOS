@@ -94,7 +94,14 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
     : "";
   const headers: Record<string, string> = {};
   if (o.body !== undefined) headers["Content-Type"] = "application/json";
-  if (o.auth !== false && tokens.access) headers["Authorization"] = `Bearer ${tokens.access}`;
+  const accessToken = tokens.access;
+  if (o.auth !== false && !accessToken) {
+    if (!tokens.refresh) throw new ApiError(401, FRIENDLY[401]);
+    if (!retried && await tryRefresh()) return request<T>(path, o, true);
+    tokens.clear();
+    throw new ApiError(401, FRIENDLY[401]);
+  }
+  if (o.auth !== false && accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}${qs}`, { method: o.method ?? "GET", headers, body: o.body === undefined ? null : JSON.stringify(o.body) });

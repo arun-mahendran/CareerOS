@@ -28,7 +28,6 @@ export const progressQuery = queryOptions({
 export const profileQuery = queryOptions({
   queryKey: ["profile"],
   queryFn: async () => {
-    auth.invalidate();
     const u = await auth.getUser();
     if (!u) return null;
     return {
