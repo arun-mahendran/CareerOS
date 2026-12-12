@@ -51,13 +51,13 @@ const GROUPS = [
   { label: "System", items: [{ to: "/admin/settings", label: "Settings", icon: Settings }] },
 ] as const;
 
-function Nav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNavigate?: () => void; fill?: boolean }) {
   return (
-    <nav className="mt-6 space-y-5">
+    <nav className={cn(fill ? "mt-3 flex min-h-0 flex-1 flex-col justify-between" : "mt-6 space-y-5")}>
       {GROUPS.map((g) => (
         <div key={g.label}>
-          {!collapsed && <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{g.label}</p>}
-          <div className="space-y-0.5">
+          {!collapsed && <p className={cn("px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground", fill ? "mb-1 h-3 leading-3" : "mb-1.5")}>{g.label}</p>}
+          <div className={cn(fill ? "flex flex-col gap-0.5" : "space-y-0.5")}>
             {g.items.map(({ to, label, icon: Icon, ...rest }) => (
               <Tooltip key={to}>
                 <TooltipTrigger asChild>
@@ -65,7 +65,7 @@ function Nav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () =>
                     to={to}
                     onClick={onNavigate}
                     activeOptions={{ exact: "exact" in rest }}
-                    className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent", collapsed && "justify-center")}
+                    className={cn("flex items-center gap-2.5 rounded-lg px-2.5 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent", fill ? "h-7.5" : "py-2", collapsed && "justify-center")}
                     activeProps={{ className: "bg-sidebar-accent font-medium text-sidebar-accent-foreground" }}
                   >
                     <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
@@ -128,9 +128,9 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
 
   return (
     <TooltipProvider delayDuration={150}>
-    <div className="flex min-h-screen bg-background">
-      <aside className={cn("sticky top-0 hidden h-screen shrink-0 flex-col overflow-y-auto border-r bg-sidebar px-3 py-5 transition-[width] md:flex", collapsed ? "w-16" : "w-60")}>
-        <div className={cn("flex items-center px-2", collapsed ? "justify-center" : "justify-between")}>
+    <div className="flex h-dvh overflow-hidden bg-background">
+      <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r bg-sidebar px-3 py-2.5 transition-[width] md:flex", collapsed ? "w-16" : "w-60")}>
+        <div className={cn("flex h-9 shrink-0 items-center px-2", collapsed ? "justify-center" : "justify-between")}>
           {!collapsed && <div className="flex items-center gap-2"><Logo to="/admin" /><span className="rounded border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Admin</span></div>}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -143,8 +143,8 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
             </TooltipContent>
           </Tooltip>
         </div>
-        <Nav collapsed={collapsed} />
-        <div className="mt-auto border-t pt-4"><AdminMenu signOut={signOut} compact={collapsed} /></div>
+        <Nav collapsed={collapsed} fill />
+        <div className="mt-auto shrink-0 border-t pt-2.5"><AdminMenu signOut={signOut} compact={collapsed} /></div>
       </aside>
 
       <Sheet open={open} onOpenChange={setOpen}>
@@ -156,7 +156,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
         </SheetContent>
       </Sheet>
 
-      <div className="min-w-0 flex-1">
+      <div className="h-dvh min-h-0 min-w-0 flex-1 overflow-y-auto">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-background/80 px-5 py-3 backdrop-blur-md md:px-8">
           <button aria-label="Open navigation" onClick={() => setOpen(true)} className="rounded-md p-1.5 hover:bg-muted md:hidden"><Menu className="size-5" /></button>
           <Link to="/admin/jobs" className="flex flex-1 items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted">
