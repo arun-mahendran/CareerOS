@@ -203,21 +203,21 @@ function Landing() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
+        <section className="mx-auto max-w-6xl px-5 py-20 sm:px-[21px]">
           <div className="relative isolate overflow-hidden rounded-3xl bg-[#0b1026] text-ink-foreground shadow-soft">
             <div className="grid md:grid-cols-2">
-              <div className="relative z-10 flex min-h-[320px] flex-col items-start justify-center px-6 py-12 sm:px-10 lg:px-14">
-                <h2 className="max-w-xl text-balance text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
+              <div className="relative z-10 flex min-h-[280px] flex-col items-start justify-center px-6 py-6 sm:px-10 lg:px-14">
+                <h2 className="max-w-xl text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl lg:text-4xl">
                   Set your goal and see your <span className="text-amber-300">next step.</span>
                 </h2>
-                <p className="mt-5 max-w-md text-sm leading-relaxed text-slate-300 sm:text-base">
+                <p className="mt-4 max-w-md text-xs leading-relaxed text-slate-300 sm:text-sm">
                   Create an account, choose a target role and start organizing your search.
                 </p>
-                <Link to={cta} className="mt-8 inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1026]">
+                <Link to={cta} className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-5 text-[13px] font-semibold text-primary-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1026]">
                   {ctaLabel} <ArrowRight className="size-4" aria-hidden />
                 </Link>
               </div>
-              <div className="relative min-h-56 sm:min-h-72 md:min-h-[320px]">
+              <div className="relative min-h-56 sm:min-h-72 md:min-h-[280px]">
                 <img src={ctaCareerTeamUrl} alt="Career teammates collaborating at computers in an office" className="absolute inset-0 size-full object-cover" />
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#0b1026] via-[#0b1026]/35 to-transparent md:bg-none" />
               </div>
