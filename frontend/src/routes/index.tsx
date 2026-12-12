@@ -284,7 +284,7 @@ function WorkspacePreview() {
           <div className="mt-1 grid gap-1.5 lg:grid-cols-3">
             {jobs.map(([title, company, location]) => <article key={title} className="min-w-0 rounded-lg border bg-card p-2 shadow-soft"><div className="flex gap-1.5"><span className="grid size-6 shrink-0 place-items-center rounded-md border bg-muted text-[10px] font-semibold">S</span><div className="min-w-0"><p className="line-clamp-2 text-[11px] font-semibold leading-tight">{title}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{company}</p></div></div><p className="mt-1 truncate text-[10px] text-muted-foreground">{location}</p></article>)}
           </div>
-          <div className="mt-1 flex flex-1 flex-col">
+          <div className="mt-3 flex flex-1 flex-col">
             <div className="flex items-center gap-1.5"><span className="h-4 w-1 rounded-full bg-primary" /><h3 className="font-display text-sm font-bold">Continue your journey</h3></div>
             <div className="mt-1 grid flex-1 grid-cols-4 gap-1.5">
               {journey.map(({ icon: Icon, title, description, tint, ink }) => <article key={title} className={cn("flex min-w-0 flex-col justify-center rounded-lg p-2.5", tint)}><span className={cn("mb-1 grid size-6 place-items-center rounded-md bg-card", ink)}><Icon className="size-3.5" /></span><h4 className="truncate text-[10px] font-semibold">{title}</h4><p className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-muted-foreground">{description}</p></article>)}
