@@ -134,6 +134,7 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const clientRuntime = typeof window !== "undefined";
   const location = useRouterState({ select: (state) => state.location });
+  const publicLanding = location.pathname === "/";
   const authRoute = location.pathname === "/auth";
   const maintenanceAdminLogin = authRoute
     && new URLSearchParams(location.searchStr).get("maintenanceAdmin") === "1";
@@ -174,6 +175,9 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   }, [status.data]);
 
   if (!USE_API) return children;
+  // Keep the public landing page visible while maintenance and profile checks
+  // run. A confirmed maintenance response still takes effect below.
+  if (publicLanding && (status.isPending || profile.isPending || status.isError)) return children;
   if (authRoute && (status.isPending || profile.isPending)) return children;
   if (!clientRuntime) return <StatusLoading />;
   if (profile.data?.role === "admin" && !profile.isPending) return children;
