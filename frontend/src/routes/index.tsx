@@ -2,24 +2,30 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  BarChart3,
+  Bell,
   BookOpen,
   Building2,
   CalendarDays,
   Compass,
+  Crown,
   FileText,
   KanbanSquare,
   LayoutGrid,
   Map,
+  Mic,
   MessagesSquare,
   ShieldCheck,
   Sparkles,
+  Settings,
   Target,
   ExternalLink,
   type LucideIcon,
 } from "lucide-react";
-import { Logo, Lifecycle } from "@/components/brand";
+import { Logo } from "@/components/brand";
 import { auth } from "@/services/backend";
 import { cn } from "@/lib/utils";
+import bannerUrl from "@/assets/careeros-banner.png";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -69,19 +75,6 @@ const PRINCIPLES = [
   { icon: ExternalLink, t: "You apply at the source", d: "CareerOS links to each company's official careers page instead of re-posting listings." },
   { icon: Sparkles, t: "AI that stays grounded", d: "Suggestions only use what you've entered, never invent experience, and stay editable." },
   { icon: ShieldCheck, t: "Your workspace is private", d: "Saved roles, progress, resumes and applications are visible only to your account." },
-];
-
-const PREVIEW_NAV: { icon: LucideIcon; label: string }[] = [
-  { icon: LayoutGrid, label: "Overview" },
-  { icon: Compass, label: "Opportunities" },
-  { icon: Target, label: "Skill gaps" },
-  { icon: Map, label: "Roadmap" },
-  { icon: KanbanSquare, label: "Applications" },
-  { icon: Building2, label: "Companies" },
-  { icon: BookOpen, label: "Learning hub" },
-  { icon: FileText, label: "Resume" },
-  { icon: MessagesSquare, label: "Interview prep" },
-  { icon: CalendarDays, label: "Calendar" },
 ];
 
 function Landing() {
@@ -232,70 +225,70 @@ function Landing() {
   );
 }
 
-function SkeletonLine({ className }: { className?: string }) {
-  return <span className={cn("block h-2 rounded-full bg-muted", className)} aria-hidden />;
-}
-
-const PREVIEW_TILES: { icon: LucideIcon; t: string; d: string; span?: string }[] = [
-  { icon: Compass, t: "Opportunities", d: "Saved and recommended roles", span: "sm:col-span-2" },
-  { icon: Target, t: "Skill gaps", d: "Your levels vs. role needs" },
-  { icon: Map, t: "Roadmap", d: "Next topic and study time" },
-  { icon: KanbanSquare, t: "Applications", d: "Saved · Applied · Interview · Offer", span: "sm:col-span-2" },
-  { icon: FileText, t: "Resume", d: "Draft and export", span: "hidden sm:block" },
-  { icon: MessagesSquare, t: "Interview prep", d: "Practice sessions", span: "hidden sm:block" },
-];
-
 function WorkspacePreview() {
+  const navGroups = [
+    { title: "Navigate", items: [[LayoutGrid, "Overview"], [Compass, "Opportunities"], [KanbanSquare, "Applications"], [Building2, "Companies"]] },
+    { title: "Career growth", items: [[Target, "Skill gaps"], [Map, "Roadmap"], [BookOpen, "Learning hub"], [FileText, "Resume"], [MessagesSquare, "Interview prep"]] },
+    { title: "Tools & insights", items: [[CalendarDays, "Calendar"], [BarChart3, "Analytics"]] },
+    { title: "Workspace", items: [[Settings, "Settings"], [Sparkles, "Premium"]] },
+  ] as const;
+  const jobs = [
+    ["Risk Partnerships Manager", "Stripe", "Singapore"],
+    ["Specialist Solutions Architect", "Stripe", "US-NY"],
+    ["GTM Territory Operations", "Stripe", "Chicago, Remote"],
+  ];
+  const journey = [
+    { icon: BarChart3, title: "Analyze your skills", description: "Find gaps for your target role.", tint: "bg-tint-blue", ink: "text-tint-blue-ink" },
+    { icon: BookOpen, title: "Explore companies", description: "Roles from official portals.", tint: "bg-tint-green", ink: "text-tint-green-ink" },
+    { icon: FileText, title: "Follow your roadmap", description: "Steps to close your gaps.", tint: "bg-tint-violet", ink: "text-tint-violet-ink" },
+    { icon: Mic, title: "Track applications", description: "Every stage, saved to offer.", tint: "bg-tint-orange", ink: "text-tint-orange-ink" },
+  ];
   return (
-    <div className="relative overflow-hidden rounded-2xl border bg-card text-left shadow-float" aria-label="Illustration of the CareerOS workspace layout" role="img">
-      <div className="flex items-center gap-2 border-b bg-surface px-4 py-3">
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="ml-3 truncate font-mono text-[11px] text-muted-foreground">careeros / overview</span>
-      </div>
-      <div className="flex">
-        <aside className="hidden w-48 shrink-0 border-r bg-sidebar p-3 md:block">
-          <ul className="space-y-0.5">
-            {PREVIEW_NAV.map((n, i) => (
-              <li
-                key={n.label}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px]",
-                  i === 0 ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground/80",
-                )}
-              >
-                <n.icon className="size-3.5" aria-hidden />
-                {n.label}
-              </li>
+    <div className="relative overflow-hidden rounded-2xl border bg-card text-left shadow-float" aria-label="CareerOS dashboard preview">
+      <div className="flex h-[420px]">
+        <aside className="hidden w-48 shrink-0 flex-col overflow-hidden border-r bg-sidebar p-2 md:flex lg:w-56">
+          <div className="mb-3 flex items-center gap-2 px-2 py-1 text-sm font-semibold"><span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground"><Target className="size-4" /></span>CareerOS</div>
+          <div className="flex flex-1 flex-col justify-between">
+            {navGroups.map((group) => (
+              <section key={group.title}>
+                <p className="mb-0.5 px-2 text-[8px] font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</p>
+                <ul className="space-y-0">
+                  {group.items.map(([Icon, label]) => <li key={label} className={cn("flex items-center gap-2 rounded-lg px-2 text-[10px] leading-[15px]", label === "Overview" ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/80")}><Icon className="size-3 shrink-0" />{label}</li>)}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
+          <div className="mt-2 flex items-center gap-2 border-t px-2 pt-1.5 text-[10px]"><span className="grid size-6 place-items-center rounded-full bg-primary/10 font-semibold text-primary">U</span><span><b className="block">User</b><span className="text-muted-foreground">Frontend Engineer</span></span></div>
         </aside>
-        <div className="min-w-0 flex-1 p-4 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="eyebrow">Overview</p>
-              <p className="mt-1.5 font-display text-lg font-bold">Your career journey</p>
+        <div className="flex min-w-0 flex-1 flex-col bg-background p-2">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-[10px] text-muted-foreground">
+            <span className="rounded-lg border bg-card px-2 py-1.5 text-foreground">Target: <b>Frontend Engineer</b></span>
+            <span className="rounded-full bg-tint-green px-2 py-1.5 font-semibold text-tint-green-ink">46% Ready</span>
+            <span className="hidden rounded-lg border bg-card px-3 py-2 sm:block">Search CareerOS…</span>
+            <span className="rounded-lg border bg-card px-2 py-1.5 font-medium text-foreground"><Sparkles className="mr-1 inline size-3 text-primary" />Ask AI</span>
+            <span className="rounded-lg bg-primary px-2 py-1.5 font-semibold text-primary-foreground">Tailor Resume</span>
+            <span className="relative grid size-7 place-items-center text-muted-foreground"><Bell className="size-4" /><span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-destructive" /></span>
+            <span className="relative grid size-8 shrink-0 place-items-center rounded-full border-2 border-amber-400 bg-card p-0.5 shadow-sm"><span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">U</span><Crown className="absolute -right-1 -top-1 size-3 rounded-full bg-amber-400 p-0.5 text-amber-950" /></span>
+          </div>
+          <section className="relative isolate flex min-h-36 items-center overflow-hidden rounded-xl shadow-soft sm:min-h-40">
+            <img src={bannerUrl} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[70%_center]" />
+            <div className="absolute inset-0 -z-10 bg-banner-overlay" />
+            <div className="max-w-lg px-3 py-2 text-ink-foreground sm:px-4">
+              <span className="rounded-full border border-amber-200/20 bg-ink/70 px-2.5 py-1 text-[10px] font-semibold uppercase text-amber-100">Welcome back, User</span>
+              <h3 className="mt-1.5 text-base font-bold leading-tight sm:text-lg">Find the right opportunities,<br /><span className="text-gradient">build the right skills.</span></h3>
+              <p className="mt-1 text-[10px] leading-snug opacity-90">Find jobs, improve your skills, prepare for interviews, and manage your applications — all in one place.</p>
+              <div className="mt-2 flex gap-2"><span className="rounded-lg bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground">Explore jobs</span><span className="rounded-lg bg-card px-2 py-1 text-[10px] font-medium text-foreground">View my roadmap</span></div>
             </div>
-            <SkeletonLine className="w-28" />
+          </section>
+          <div className="mt-2 flex items-center justify-between"><h3 className="font-display text-xs font-bold">Recently posted jobs</h3><span className="text-[10px] text-primary">View all</span></div>
+          <div className="mt-1 grid gap-1.5 lg:grid-cols-3">
+            {jobs.map(([title, company, location]) => <article key={title} className="min-w-0 rounded-lg border bg-card p-2 shadow-soft"><div className="flex gap-1.5"><span className="grid size-6 shrink-0 place-items-center rounded-md border bg-muted text-[10px] font-semibold">S</span><div className="min-w-0"><p className="line-clamp-2 text-[10px] font-semibold leading-tight">{title}</p><p className="mt-0.5 text-[9px] text-muted-foreground">{company}</p></div></div><p className="mt-1 truncate text-[9px] text-muted-foreground">{location}</p></article>)}
           </div>
-          <div className="mt-4 hidden overflow-hidden rounded-lg border bg-surface px-3 py-2.5 sm:block">
-            <Lifecycle active={0} compact />
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-4">
-            {PREVIEW_TILES.map((tile) => (
-              <div key={tile.t} className={cn("rounded-xl border p-4", tile.span)}>
-                <div className="flex items-center gap-2">
-                  <tile.icon className="size-4 text-primary" aria-hidden />
-                  <p className="text-sm font-semibold">{tile.t}</p>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{tile.d}</p>
-                <div className="mt-4 space-y-2">
-                  <SkeletonLine className="w-4/5" />
-                  <SkeletonLine className="w-3/5" />
-                </div>
-              </div>
-            ))}
+          <div className="mt-2 flex flex-1 flex-col">
+            <div className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded-full bg-primary" /><h3 className="font-display text-xs font-bold">Continue your journey</h3></div>
+            <div className="mt-1 grid flex-1 grid-cols-4 gap-1.5">
+              {journey.map(({ icon: Icon, title, description, tint, ink }) => <article key={title} className={cn("flex min-w-0 flex-col justify-center rounded-lg p-2", tint)}><span className={cn("mb-1 grid size-5 place-items-center rounded-md bg-card", ink)}><Icon className="size-3" /></span><h4 className="truncate text-[9px] font-semibold">{title}</h4><p className="mt-0.5 line-clamp-2 text-[8px] leading-tight text-muted-foreground">{description}</p></article>)}
+            </div>
           </div>
         </div>
       </div>
