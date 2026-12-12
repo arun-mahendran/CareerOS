@@ -11,6 +11,7 @@ const ACCESS = "careeros.access";
 const REFRESH = "careeros.refresh";
 let credentialGeneration = 0;
 export const SESSION_ENDED_EVENT = "careeros:session-ended";
+export const MAINTENANCE_EVENT = "careeros:maintenance";
 
 export const tokens = {
   get access() {
@@ -93,11 +94,19 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
     let msg = FRIENDLY[res.status] ?? "Something went wrong. Please try again.";
     let details: unknown;
     try {
-      const j = (await res.json()) as { error?: { message?: string; details?: unknown } };
+      const j = (await res.json()) as { error?: { message?: string; details?: unknown; code?: string } };
       if (j.error?.message && (res.status < 500 || (res.status >= 502 && res.status <= 504))) {
         msg = j.error.message;
       }
       details = j.error?.details;
+      if (j.error?.code === "MAINTENANCE_MODE" && typeof window !== "undefined") {
+        const state = j.error.details && typeof j.error.details === "object"
+          ? j.error.details as Record<string, unknown>
+          : {};
+        window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, {
+          detail: { ...state, method: o.method ?? "GET" },
+        }));
+      }
     } catch { /* non-JSON */ }
     if (res.status === 401) tokens.clear();
     throw new ApiError(res.status, msg, details);

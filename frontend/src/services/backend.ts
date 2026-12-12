@@ -700,6 +700,20 @@ export const jobSources = {
     ),
 };
 
+export type MaintenanceSettings = {
+  enabled: boolean;
+  message: string | null;
+  estimated_return_at: string | null;
+  support_email: string | null;
+};
+
+export const platformMaintenance = {
+  status: () => request<MaintenanceSettings>("/system/maintenance", { auth: false }),
+  get: () => request<MaintenanceSettings>("/admin/settings/maintenance"),
+  update: (settings: MaintenanceSettings) =>
+    request<MaintenanceSettings>("/admin/settings/maintenance", { method: "PUT", body: settings }),
+};
+
 // ------------------------------------------------------------------ Admin platform analytics (FastAPI only)
 
 export type AnalyticsRange = {

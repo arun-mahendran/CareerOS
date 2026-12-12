@@ -7,7 +7,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
-from app.routers import ai, data, admin, admin_analytics, analytics, applications, auth, companies, interviews, jobs, notifications, resumes, roadmap, skills, subscription, users
+from app.core.database import SessionLocal
+from app.routers import ai, data, admin, admin_analytics, analytics, applications, auth, companies, interviews, jobs, maintenance, notifications, resumes, roadmap, skills, subscription, users
+from app.services.maintenance_service import DEFAULT_MAINTENANCE_MESSAGE, get_platform_settings, maintenance_payload
 
 log = logging.getLogger("careeros")
 settings = get_settings()
@@ -28,6 +30,47 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def enforce_maintenance_mode(request: Request, call_next):
+    path = request.url.path
+    if (
+        request.method == "OPTIONS"
+        or path == "/api/v1/health"
+        or path == "/api/v1/system/maintenance"
+        or path == "/api/v1/subscription/webhooks/razorpay"
+        or path == "/api/v1/admin"
+        or path.startswith("/api/v1/admin/")
+        or path == "/api/v1/auth"
+        or path.startswith("/api/v1/auth/")
+    ):
+        return await call_next(request)
+
+    try:
+        with SessionLocal() as db:
+            settings = get_platform_settings(db)
+            state = maintenance_payload(settings)
+    except Exception:
+        log.exception("Unable to load maintenance settings")
+        return JSONResponse(
+            status_code=503,
+            content={"error": {"status": 503, "message": "CareerOS service status is temporarily unavailable.", "code": "SERVICE_STATUS_UNAVAILABLE"}},
+        )
+
+    if state["enabled"]:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": {
+                    "status": 503,
+                    "message": state["message"] or DEFAULT_MAINTENANCE_MESSAGE,
+                    "code": "MAINTENANCE_MODE",
+                    "details": state,
+                }
+            },
+        )
+    return await call_next(request)
 
 
 # ---- Consistent error shape: {"error": {"status": int, "message": str, "details"?: any}} ----
@@ -67,7 +110,7 @@ async def unhandled(_: Request, exc: Exception):
     return _err(500, "Something went wrong. Please try again.")
 
 
-for r in (auth.router, users.router, jobs.router, jobs.opportunities, companies.router, skills.router, roadmap.router, roadmap.resources,
+for r in (auth.router, maintenance.router, users.router, jobs.router, jobs.opportunities, companies.router, skills.router, roadmap.router, roadmap.resources,
           resumes.router, interviews.router, applications.router, notifications.router, notifications.calendar,
           analytics.router, analytics.dashboard, admin.router, admin_analytics.router, data.router, ai.router,
           subscription.router):

@@ -16,3 +16,4 @@ from app.models.workspace import (  # noqa: F401
     LearningProgress, InterviewSession, PasswordResetToken, OAuthLoginCode,
 )
 from app.models.subscription import ResumeAnalysisUsage, PaymentRefund, PaymentTransaction  # noqa: F401
+from app.models.platform import PlatformSettings  # noqa: F401
