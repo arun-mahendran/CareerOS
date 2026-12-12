@@ -245,23 +245,23 @@ function WorkspacePreview() {
   ];
   return (
     <div className="relative overflow-hidden rounded-2xl border bg-card text-left shadow-float" aria-label="CareerOS dashboard preview">
-      <div className="flex h-[420px]">
-        <aside className="hidden w-48 shrink-0 flex-col overflow-hidden border-r bg-sidebar p-2 md:flex lg:w-56">
+      <div className="flex min-h-[457px]">
+        <aside className="hidden w-48 shrink-0 flex-col overflow-hidden border-r bg-sidebar p-2 md:flex">
           <div className="mb-3 flex items-center gap-2 px-2 py-1 text-sm font-semibold"><span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground"><Target className="size-4" /></span>CareerOS</div>
           <div className="flex flex-1 flex-col justify-between">
             {navGroups.map((group) => (
               <section key={group.title}>
-                <p className="mb-0.5 px-2 text-[8px] font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</p>
+                <p className="mb-0.5 px-2 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</p>
                 <ul className="space-y-0">
-                  {group.items.map(([Icon, label]) => <li key={label} className={cn("flex items-center gap-2 rounded-lg px-2 text-[10px] leading-[15px]", label === "Overview" ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/80")}><Icon className="size-3 shrink-0" />{label}</li>)}
+                  {group.items.map(([Icon, label]) => <li key={label} className={cn("flex items-center gap-2 rounded-lg px-2 text-[11px] leading-[17px]", label === "Overview" ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/80")}><Icon className="size-3.5 shrink-0" />{label}</li>)}
                 </ul>
               </section>
             ))}
           </div>
-          <div className="mt-2 flex items-center gap-2 border-t px-2 pt-1.5 text-[10px]"><span className="grid size-6 place-items-center rounded-full bg-primary/10 font-semibold text-primary">U</span><span><b className="block">User</b><span className="text-muted-foreground">Frontend Engineer</span></span></div>
+          <div className="mt-2 flex items-center gap-2 border-t px-2 pt-2 text-[11px]"><span className="grid size-7 place-items-center rounded-full bg-primary/10 font-semibold text-primary">U</span><span><b className="block">User</b><span className="text-muted-foreground">Frontend Engineer</span></span></div>
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col bg-background p-2">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-[10px] text-muted-foreground">
+        <div className="flex min-w-0 flex-1 flex-col bg-background p-2.5">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-[11px] text-muted-foreground">
             <span className="rounded-lg border bg-card px-2 py-1.5 text-foreground">Target: <b>Frontend Engineer</b></span>
             <span className="rounded-full bg-tint-green px-2 py-1.5 font-semibold text-tint-green-ink">46% Ready</span>
             <span className="hidden rounded-lg border bg-card px-3 py-2 sm:block">Search CareerOS…</span>
@@ -270,7 +270,7 @@ function WorkspacePreview() {
             <span className="relative grid size-7 place-items-center text-muted-foreground"><Bell className="size-4" /><span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-destructive" /></span>
             <span className="relative grid size-8 shrink-0 place-items-center rounded-full border-2 border-amber-400 bg-card p-0.5 shadow-sm"><span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">U</span><Crown className="absolute -right-1 -top-1 size-3 rounded-full bg-amber-400 p-0.5 text-amber-950" /></span>
           </div>
-          <section className="relative isolate flex min-h-36 items-center overflow-hidden rounded-xl shadow-soft sm:min-h-40">
+          <section className="relative isolate flex min-h-40 items-center overflow-hidden rounded-xl shadow-soft sm:min-h-40">
             <img src={bannerUrl} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[70%_center]" />
             <div className="absolute inset-0 -z-10 bg-banner-overlay" />
             <div className="max-w-lg px-3 py-2 text-ink-foreground sm:px-4">
@@ -280,14 +280,14 @@ function WorkspacePreview() {
               <div className="mt-2 flex gap-2"><span className="rounded-lg bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground">Explore jobs</span><span className="rounded-lg bg-card px-2 py-1 text-[10px] font-medium text-foreground">View my roadmap</span></div>
             </div>
           </section>
-          <div className="mt-2 flex items-center justify-between"><h3 className="font-display text-xs font-bold">Recently posted jobs</h3><span className="text-[10px] text-primary">View all</span></div>
+          <div className="mt-1 flex items-center justify-between"><h3 className="font-display text-sm font-bold">Recently posted jobs</h3><span className="text-xs text-primary">View all</span></div>
           <div className="mt-1 grid gap-1.5 lg:grid-cols-3">
-            {jobs.map(([title, company, location]) => <article key={title} className="min-w-0 rounded-lg border bg-card p-2 shadow-soft"><div className="flex gap-1.5"><span className="grid size-6 shrink-0 place-items-center rounded-md border bg-muted text-[10px] font-semibold">S</span><div className="min-w-0"><p className="line-clamp-2 text-[10px] font-semibold leading-tight">{title}</p><p className="mt-0.5 text-[9px] text-muted-foreground">{company}</p></div></div><p className="mt-1 truncate text-[9px] text-muted-foreground">{location}</p></article>)}
+            {jobs.map(([title, company, location]) => <article key={title} className="min-w-0 rounded-lg border bg-card p-2 shadow-soft"><div className="flex gap-1.5"><span className="grid size-6 shrink-0 place-items-center rounded-md border bg-muted text-[10px] font-semibold">S</span><div className="min-w-0"><p className="line-clamp-2 text-[11px] font-semibold leading-tight">{title}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{company}</p></div></div><p className="mt-1 truncate text-[10px] text-muted-foreground">{location}</p></article>)}
           </div>
-          <div className="mt-2 flex flex-1 flex-col">
-            <div className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded-full bg-primary" /><h3 className="font-display text-xs font-bold">Continue your journey</h3></div>
+          <div className="mt-1 flex flex-1 flex-col">
+            <div className="flex items-center gap-1.5"><span className="h-4 w-1 rounded-full bg-primary" /><h3 className="font-display text-sm font-bold">Continue your journey</h3></div>
             <div className="mt-1 grid flex-1 grid-cols-4 gap-1.5">
-              {journey.map(({ icon: Icon, title, description, tint, ink }) => <article key={title} className={cn("flex min-w-0 flex-col justify-center rounded-lg p-2", tint)}><span className={cn("mb-1 grid size-5 place-items-center rounded-md bg-card", ink)}><Icon className="size-3" /></span><h4 className="truncate text-[9px] font-semibold">{title}</h4><p className="mt-0.5 line-clamp-2 text-[8px] leading-tight text-muted-foreground">{description}</p></article>)}
+              {journey.map(({ icon: Icon, title, description, tint, ink }) => <article key={title} className={cn("flex min-w-0 flex-col justify-center rounded-lg p-2.5", tint)}><span className={cn("mb-1 grid size-6 place-items-center rounded-md bg-card", ink)}><Icon className="size-3.5" /></span><h4 className="truncate text-[10px] font-semibold">{title}</h4><p className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-muted-foreground">{description}</p></article>)}
             </div>
           </div>
         </div>
