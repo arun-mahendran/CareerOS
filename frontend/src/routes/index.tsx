@@ -26,6 +26,7 @@ import { Logo } from "@/components/brand";
 import { auth } from "@/services/backend";
 import { cn } from "@/lib/utils";
 import bannerUrl from "@/assets/careeros-banner.png";
+import ctaCareerTeamUrl from "@/assets/cta-career-team.png";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -203,14 +204,24 @@ function Landing() {
         </section>
 
         <section className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
-          <div className="rounded-2xl bg-ink px-6 py-14 text-center text-ink-foreground sm:px-10">
-            <h2 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">Set your goal and see your next step.</h2>
-            <p className="mx-auto mt-3 max-w-md text-sm opacity-75">
-              Create an account, choose a target role and start organizing your search.
-            </p>
-            <Link to={cta} className="mt-8 inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-ink">
-              {ctaLabel} <ArrowRight className="size-4" aria-hidden />
-            </Link>
+          <div className="relative isolate overflow-hidden rounded-3xl bg-[#0b1026] text-ink-foreground shadow-soft">
+            <div className="grid md:grid-cols-2">
+              <div className="relative z-10 flex min-h-[320px] flex-col items-start justify-center px-6 py-12 sm:px-10 lg:px-14">
+                <h2 className="max-w-xl text-balance text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
+                  Set your goal and see your <span className="text-amber-300">next step.</span>
+                </h2>
+                <p className="mt-5 max-w-md text-sm leading-relaxed text-slate-300 sm:text-base">
+                  Create an account, choose a target role and start organizing your search.
+                </p>
+                <Link to={cta} className="mt-8 inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1026]">
+                  {ctaLabel} <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              </div>
+              <div className="relative min-h-56 sm:min-h-72 md:min-h-[320px]">
+                <img src={ctaCareerTeamUrl} alt="Career teammates collaborating at computers in an office" className="absolute inset-0 size-full object-cover" />
+                <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#0b1026] via-[#0b1026]/35 to-transparent md:bg-none" />
+              </div>
+            </div>
           </div>
         </section>
       </main>
