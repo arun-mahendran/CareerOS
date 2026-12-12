@@ -141,9 +141,6 @@ function Landing() {
           <div className="relative mx-auto max-w-5xl animate-rise [animation-delay:320ms]">
             <div className="pointer-events-none absolute -inset-x-10 -top-10 bottom-0 bg-glow" aria-hidden />
             <WorkspacePreview />
-            <p className="relative mt-4 text-center text-xs text-muted-foreground">
-              Layout preview with no sample data. Your own roles, skills and applications appear after you sign in.
-            </p>
           </div>
         </section>
 
