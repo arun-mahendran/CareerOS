@@ -275,12 +275,12 @@ function WorkspacePreview() {
             <div className="absolute inset-0 -z-10 bg-banner-overlay" />
             <div className="max-w-lg px-3 py-2 text-ink-foreground sm:px-4">
               <span className="rounded-full border border-amber-200/20 bg-ink/70 px-2.5 py-1 text-[10px] font-semibold uppercase text-amber-100">Welcome back, User</span>
-              <h3 className="mt-1.5 text-base font-bold leading-tight sm:text-lg">Find the right opportunities,<br /><span className="text-gradient">build the right skills.</span></h3>
-              <p className="mt-1 text-[10px] leading-snug opacity-90">Find jobs, improve your skills, prepare for interviews, and manage your applications — all in one place.</p>
+              <h3 className="mt-1.5 text-[15px] font-bold leading-tight sm:text-base">Find the right opportunities,<br /><span className="text-gradient">build the right skills.</span></h3>
+              <p className="mt-1 text-[9.5px] leading-snug opacity-90">Find jobs, improve your skills, prepare for interviews, and manage your applications — all in one place.</p>
               <div className="mt-2 flex gap-2"><span className="rounded-lg bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground">Explore jobs</span><span className="rounded-lg bg-card px-2 py-1 text-[10px] font-medium text-foreground">View my roadmap</span></div>
             </div>
           </section>
-          <div className="mt-1 flex items-center justify-between"><h3 className="flex items-center gap-2 font-display text-sm font-bold"><span className="h-4 w-1 rounded-full bg-primary" />Recently posted jobs</h3><span className="text-xs text-primary">View all</span></div>
+          <div className="mt-4 flex items-center justify-between"><h3 className="flex items-center gap-2 font-display text-sm font-bold"><span className="h-4 w-1 rounded-full bg-primary" />Recently posted jobs</h3><span className="text-xs text-primary">View all</span></div>
           <div className="mt-1 grid gap-1.5 lg:grid-cols-3">
             {jobs.map(([title, company, location]) => <article key={title} className="min-w-0 rounded-lg border bg-card p-2 shadow-soft"><div className="flex gap-1.5"><span className="grid size-6 shrink-0 place-items-center rounded-md border bg-muted text-[10px] font-semibold">S</span><div className="min-w-0"><p className="line-clamp-2 text-[11px] font-semibold leading-tight">{title}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{company}</p></div></div><p className="mt-1 truncate text-[10px] text-muted-foreground">{location}</p></article>)}
           </div>
