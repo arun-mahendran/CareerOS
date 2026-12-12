@@ -174,6 +174,7 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   }, [status.data]);
 
   if (!USE_API) return children;
+  if (authRoute && (status.isPending || profile.isPending)) return children;
   if (!clientRuntime) return <StatusLoading />;
   if (profile.data?.role === "admin" && !profile.isPending) return children;
   if (status.isPending || profile.isPending) return <StatusLoading />;
