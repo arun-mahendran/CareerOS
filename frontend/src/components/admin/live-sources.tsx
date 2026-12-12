@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FlaskConical, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FlaskConical, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { AdminPage, Confirm, Panel, StatusBadge, StatCard, btn, btnPrimary } from "@/components/admin/ui";
@@ -36,6 +36,7 @@ export function LiveSources() {
   const list = useQuery({ queryKey: ["admin", "job-sources"], queryFn: jobSources.list, refetchInterval: 30_000 });
   const [form, setForm] = useState({ provider: "greenhouse", board_token: "", company_name: "", careers_url: "", region: "global" });
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "job-sources"] });
 
   const create = useMutation({
@@ -61,9 +62,13 @@ export function LiveSources() {
 
   const rows = list.data ?? [];
   const real = rows;
-  const pageCount = Math.max(1, Math.ceil(real.length / pageSize));
+  const query = search.trim().toLowerCase();
+  const filtered = query
+    ? real.filter((s) => `${s.name} ${s.provider} ${s.board_token}`.toLowerCase().includes(query))
+    : real;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const visible = real.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const healthy = real.filter((s) => s.monitored).length;
   const lastOk = real.map((s) => s.last_success_at).filter(Boolean).sort().at(-1) ?? null;
   const field = "rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -114,6 +119,33 @@ export function LiveSources() {
         <p className="mt-6 rounded-xl border bg-card p-6 text-sm text-muted-foreground shadow-soft">No company boards yet. Add one above — you'll need the provider (Greenhouse, Lever or Ashby) and the company's board identifier.</p>
       )}
 
+      {real.length > 0 && (
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Filter company boards</span>
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+              placeholder="Search company, provider, or board identifier"
+              className="w-full rounded-lg border bg-card py-2 pr-3 pl-9 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </label>
+          {search && (
+            <button type="button" className={btn} onClick={() => { setSearch(""); setPage(1); }}>
+              <X className="size-3.5" /> Clear
+            </button>
+          )}
+        </div>
+      )}
+
+      {real.length > 0 && filtered.length === 0 && (
+        <p className="mt-4 rounded-xl border bg-card p-6 text-sm text-muted-foreground shadow-soft">
+          No boards match “{search.trim()}”. Try a different company, provider, or board identifier, or clear the search.
+        </p>
+      )}
+
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {visible.map((s) => (
           <article key={s.id} className="rounded-xl border bg-card p-5 shadow-soft">
@@ -154,10 +186,10 @@ export function LiveSources() {
           </article>
         ))}
       </div>
-      {real.length > 0 && (
+      {filtered.length > 0 && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
           <span className="text-muted-foreground">
-            Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, real.length)} of {real.length} boards
+            Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} boards
           </span>
           <div className="flex items-center gap-2">
             <button className={btn} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
