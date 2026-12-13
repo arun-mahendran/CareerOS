@@ -89,7 +89,7 @@ function Landing() {
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
           <Logo />
           <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
             {NAV.map((n) => (
@@ -98,7 +98,7 @@ function Landing() {
               </a>
             ))}
           </nav>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap max-sm:[&>a]:px-2">
             {!signedIn && (
               <Link to="/auth" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 Sign in

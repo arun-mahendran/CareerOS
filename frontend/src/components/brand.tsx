@@ -1,17 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import careerosLogo from "@/assets/careeros-logo.png";
 import { LIFECYCLE } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
 export function Logo({ to = "/" }: { to?: "/" | "/dashboard" | "/admin" }) {
   return (
-    <Link to={to} className="flex items-center gap-2">
-      <span className="grid size-7 place-items-center rounded-lg bg-gradient-accent text-primary-foreground shadow-soft">
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M4 17l5-5 4 4 7-8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
-      <span className="font-display text-[15px] font-bold tracking-tight">CareerOS</span>
+    <Link
+      to={to}
+      className="careeros-logo relative block aspect-[4.15] w-32 overflow-hidden rounded-md dark:bg-white"
+    >
+      {/* Frame the wordmark without the transparent margins in the supplied artwork. */}
+      <img
+        src={careerosLogo}
+        alt="CareerOS"
+        className="absolute top-1/2 left-1/2 w-[136%] max-w-none -translate-x-1/2 -translate-y-[51%] dark:w-[128%]"
+      />
     </Link>
   );
 }

@@ -315,8 +315,7 @@
   background-size: auto, auto, 76px 76px, 76px 76px;
 }
 .auth-header { max-width: 1200px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
-.auth-header > a > span:first-child { width: 36px; height: 36px; border-radius: 12px; }
-.auth-header > a > span:last-child { font-size: 24px; letter-spacing: 0; }
+.auth-header .careeros-logo { width: 168px; }
 .auth-home-link { color: var(--muted-foreground); font-size: 14px; font-weight: 400; gap: 8px; }
 .auth-home-link svg { width: 17px; height: 17px; }
 .auth-layout { max-width: 1200px; width: 100%; margin: auto; padding-top: 12px; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(420px, 1fr); gap: 6%; align-items: center; flex: 1; }
@@ -379,14 +378,13 @@
   .auth-intro { font-size: 16px; margin-top: 12px; }
   .journey-art { display: none; }
   .auth-form-panel { padding: 30px; }
-  .auth-header > a > span:last-child { font-size: 19px; }
+  .auth-header .careeros-logo { width: 144px; }
 }
 @media (max-width: 380px) {
   .auth-page { padding-inline: 16px; }
   .auth-form-panel { padding: 24px 20px; }
   .auth-form-panel h2 { font-size: 24px; }
-  .auth-header > a > span:last-child { font-size: 17px; }
-  .auth-header > a > span:first-child { width: 29px; height: 29px; }
+  .auth-header .careeros-logo { width: 120px; }
   .auth-home-link { padding-inline: 0; font-size: 12px; }
   .auth-journey h1 { font-size: 29px; }
 }
