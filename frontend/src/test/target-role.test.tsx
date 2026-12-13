@@ -1,0 +1,285 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Fragment } from "react";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { routeTree } from "@/routeTree.gen";
+import { auth } from "@/services/backend";
+import { tokens } from "@/services/api";
+import { profileQuery, useProfileUpdate } from "@/lib/user-data";
+
+vi.hoisted(() => vi.stubEnv("VITE_API_URL", "https://api.example.test"));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/integrations/lovable/index", () => ({ lovable: {} }));
+
+const frontend = "Frontend Engineer";
+const backend = "Backend Engineer";
+let savedRole: string;
+let client: QueryClient;
+const calls: string[] = [];
+const patch = vi.fn<(role: string) => Promise<Response>>();
+const createResume = vi.fn();
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  savedRole = frontend;
+  calls.length = 0;
+  createResume.mockClear();
+  auth.invalidate();
+  tokens.set("test-access", "test-refresh");
+  vi.spyOn(toast, "success").mockReturnValue(1);
+  vi.spyOn(toast, "error").mockReturnValue(2);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  patch.mockReset().mockImplementation(async (role) => {
+    savedRole = role;
+    return Response.json([{ id: "candidate", full_name: "Test", target_role: role }]);
+  });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    calls.push(`${init.method} ${path}`);
+    if (path === "/data/profiles" && init.method === "PATCH") {
+      return patch(JSON.parse(String(init.body)).target_role);
+    }
+    if (path === "/data/resumes" && init.method === "POST") {
+      const [resume] = JSON.parse(String(init.body)).rows;
+      createResume(resume);
+      return Response.json([{ ...resume, id: "test-resume" }]);
+    }
+    if (path === "/auth/me")
+      return Response.json({
+        id: "candidate",
+        email: "test@example.test",
+        full_name: "Test",
+        role: "CANDIDATE",
+        avatar_url: null,
+        target_role: savedRole,
+      });
+    if (path === "/system/maintenance") return Response.json({ enabled: false });
+    if (path === "/subscription/status") return Response.json({ plan: "FREE" });
+    if (path === "/notifications/unread-count") return Response.json({ count: 0 });
+    if (path === "/opportunities") return Response.json({ items: [], total: 0, page_size: 100 });
+    if (path === "/data/user_skills") return Response.json([{ skill: "React", level: 3 }]);
+    return Response.json([]);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  client.clear();
+  tokens.clear();
+  auth.invalidate();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function dashboard() {
+  // jsdom already provides the document. Keep the real route guards and providers.
+  Object.assign(routeTree.options, { shellComponent: Fragment });
+  const router = createRouter({
+    routeTree,
+    context: { queryClient: client },
+    history: createMemoryHistory({ initialEntries: ["/dashboard"] }),
+  });
+  return { ...render(<RouterProvider router={router} />), router };
+}
+
+const trigger = (role: string) =>
+  screen.findByRole("button", { name: `Target role: ${role}. Change target role` });
+
+async function selectBackend() {
+  fireEvent.keyDown(await trigger(frontend), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: backend }));
+}
+
+it("synchronizes the shell, readiness and roadmap with one PATCH and survives a cold start", async () => {
+  const view = dashboard();
+  await screen.findByText("13% Ready");
+  expect(screen.getByText("Career readiness").parentElement).toHaveTextContent("8%");
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  calls.length = 0;
+  await selectBackend();
+  expect(await trigger(backend)).toHaveTextContent(backend);
+  expect(within(screen.getByRole("complementary")).getByText(backend)).toBeVisible();
+  const main = within(screen.getByRole("main"));
+  expect(main.getByText(backend)).toBeVisible();
+  expect(main.getByText("Node.js")).toBeVisible();
+  expect(main.getByText("Not assessed")).toBeVisible();
+  expect(main.getByText("Career readiness").parentElement).toHaveTextContent("0%");
+  expect(screen.getByRole("banner")).toHaveTextContent("Not assessed");
+  expect(toast.success).toHaveBeenCalledWith(`Target role set to ${backend}`);
+  expect((await auth.getUser())?.target_role).toBe(backend);
+  expect(calls).toEqual(["PATCH /data/profiles"]);
+  await act(() => view.router.navigate({ to: "/roadmap" }));
+  expect(await screen.findByText(`${backend} Roadmap`)).toBeVisible();
+  expect(screen.getByText(`Build a portfolio project for ${backend}`)).toBeVisible();
+  view.unmount();
+  client.clear();
+  auth.invalidate();
+  dashboard();
+  expect(await trigger(backend)).toHaveTextContent(backend);
+}, 15000);
+
+it("keeps profile edits in sync and uses the confirmed role for new resumes", async () => {
+  const { router } = dashboard();
+  await trigger(frontend);
+  await act(() => router.navigate({ to: "/profile" }));
+  const name = await screen.findByLabelText("Full name");
+  fireEvent.change(name, { target: { value: "Draft" } });
+  await selectBackend();
+  await waitFor(() => expect(screen.getByLabelText("Target role")).toHaveValue(backend));
+  expect(name).toHaveValue("Draft");
+  fireEvent.change(screen.getByLabelText("Target role"), { target: { value: "Data Engineer" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await trigger("Data Engineer");
+  await act(() => router.navigate({ to: "/resumes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New resume" }));
+  await waitFor(() =>
+    expect(createResume).toHaveBeenCalledWith(
+      expect.objectContaining({ target_role: "Data Engineer" }),
+    ),
+  );
+}, 15000);
+
+it("keeps role-based pages synchronized when changing roles outside the dashboard", async () => {
+  const { router } = dashboard();
+  await trigger(frontend);
+  await act(() => router.navigate({ to: "/interviews" }));
+  const setupRole = await screen.findByDisplayValue(frontend);
+  await selectBackend();
+  await waitFor(() => expect(setupRole).toHaveValue(backend));
+  await act(() => router.navigate({ to: "/learning" }));
+  expect(await screen.findByText(/Your learning path/)).toHaveTextContent(backend);
+  await act(() => router.navigate({ to: "/analytics" }));
+  expect(await screen.findByText("0/10")).toBeVisible();
+  await act(() => router.navigate({ to: "/skills" }));
+  expect(await screen.findByText(/Backend Engineer role profile/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Change target role" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByText("Backend Developer"));
+  fireEvent.click(dialog.getByText("Save role"));
+  await trigger("Backend Developer");
+  await act(() => router.navigate({ to: "/roadmap" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change target role" }));
+  const roadmap = within(await screen.findByRole("dialog"));
+  fireEvent.click(roadmap.getByText(frontend));
+  fireEvent.click(roadmap.getByText("Build roadmap"));
+  expect(await trigger(frontend)).toHaveTextContent(frontend);
+  expect(await screen.findByText(`${frontend} Roadmap`)).toBeVisible();
+  expect(patch).toHaveBeenCalledTimes(3);
+}, 15000);
+
+it("keeps the saved role while pending and on failure, then allows a retry", async () => {
+  let fail!: (response: Response) => void;
+  patch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        fail = resolve;
+      }),
+  );
+  dashboard();
+  await selectBackend();
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(await trigger(frontend)).toBeDisabled();
+  expect(toast.success).not.toHaveBeenCalled();
+  fail(new Response(null, { status: 500 }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(await trigger(frontend)).toBeEnabled();
+  expect(toast.success).not.toHaveBeenCalled();
+  await selectBackend();
+  expect(await trigger(backend)).toBeEnabled();
+}, 15000);
+
+it("blocks overlapping writes across selectors and ignores a late profile read", async () => {
+  const old = await client.fetchQuery(profileQuery);
+  let release!: (profile: typeof old) => void;
+  const stale = client
+    .fetchQuery({
+      queryKey: profileQuery.queryKey,
+      queryFn: () =>
+        new Promise<typeof old>((resolve) => {
+          release = resolve;
+        }),
+    })
+    .catch(() => undefined);
+  const { result, options } = profileEditors();
+  act(() => {
+    result.current[0].save({ target_role: frontend });
+    result.current[0].save({ target_role: backend });
+    result.current[1].save({ target_role: "Data Analyst" });
+  });
+  await waitFor(() => expect(options.onSuccess).toHaveBeenCalledWith(backend));
+  release(old);
+  await stale;
+  expect(client.getQueryData(profileQuery.queryKey)?.target_role).toBe(backend);
+  expect(patch).toHaveBeenCalledTimes(1);
+  act(() => result.current[1].save({ target_role: "Data Analyst" }));
+  await waitFor(() =>
+    expect(client.getQueryData(profileQuery.queryKey)?.target_role).toBe("Data Analyst"),
+  );
+});
+
+function profileEditors() {
+  const options = { onSuccess: vi.fn(), onError: vi.fn() };
+  const { result } = renderHook(
+    () => [useProfileUpdate(options), useProfileUpdate(options)] as const,
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
+  return { result, options };
+}
+
+it.each([
+  [],
+  [{ id: "candidate", target_role: frontend }],
+  [{ id: "other", target_role: backend }],
+])("rejects an unconfirmed update %#", async (...rows) => {
+  const old = await client.fetchQuery(profileQuery);
+  patch.mockResolvedValueOnce(Response.json(rows));
+  const { result, options } = profileEditors();
+  act(() => result.current[0].save({ target_role: backend }));
+  await waitFor(() => expect(options.onError).toHaveBeenCalledOnce());
+  expect(options.onSuccess).not.toHaveBeenCalled();
+  expect(client.getQueryData(profileQuery.queryKey)).toEqual(old);
+  expect((await auth.getUser())?.target_role).toBe(frontend);
+});
+
+it("does not publish a late response into another account", async () => {
+  const old = await client.fetchQuery(profileQuery);
+  if (!old) throw new Error("Missing profile");
+  let finish!: (response: Response) => void;
+  patch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const { result, options } = profileEditors();
+  act(() => result.current[0].save({ target_role: backend }));
+  await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+  const other = { ...old, id: "other", target_role: "Data Analyst" };
+  client.setQueryData(profileQuery.queryKey, other);
+  finish(Response.json([{ id: old.id, target_role: backend }]));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(client.getQueryData(profileQuery.queryKey)).toEqual(other);
+  expect(options.onSuccess).not.toHaveBeenCalled();
+});

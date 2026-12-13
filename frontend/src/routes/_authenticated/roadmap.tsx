@@ -9,11 +9,11 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { profileQuery } from "@/lib/user-data";
-import { ROLE_NAMES, findRoadmap, type ResourceKind } from "@/lib/roadmap/catalog";
+import { profileQuery, useProfileUpdate } from "@/lib/user-data";
+import { TARGET_ROLE_NAMES, findRoadmap, type ResourceKind } from "@/lib/roadmap/catalog";
 import {
   DEFAULT_PREFS, buildPlan, logStudyTime, roadmapPrefsQuery, roadmapProgressQuery, savePrefs, setItemStatus,
-  setTargetRole, studyLogsQuery, weekStart, type ItemStatus, type PlannedActivity, type PlannedPhase, type Prefs,
+  studyLogsQuery, weekStart, type ItemStatus, type PlannedActivity, type PlannedPhase, type Prefs,
 } from "@/lib/roadmap/service";
 import { ROLE_REQUIREMENTS, analyze, gapFromLevels, userSkillsQuery } from "@/lib/skills/model";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,7 @@ function RoadmapPage() {
           </p>
           <button className={cn(btnPrimary, "mt-5")} onClick={() => setRoleOpen(true)}>Choose target role</button>
         </div>
-        <RoleDialog open={roleOpen} onOpenChange={setRoleOpen} current={role} plan={plan} />
+        <RoleDialog key={role} open={roleOpen} onOpenChange={setRoleOpen} current={role} plan={plan} />
       </>
     );
   }
@@ -264,7 +264,7 @@ function RoadmapPage() {
       <ActivitySheet a={openItem} onClose={() => setOpenId(null)} busy={status.isPending || log.isPending}
         onStatus={(s) => openItem && status.mutate({ id: openItem.id, s })}
         onLog={(m) => openItem && log.mutate({ id: openItem.id, m })} />
-      <RoleDialog open={roleOpen} onOpenChange={setRoleOpen} current={rm.role} plan={plan} />
+      <RoleDialog key={rm.role} open={roleOpen} onOpenChange={setRoleOpen} current={rm.role} plan={plan} />
       <CustomizeDialog open={customOpen} onOpenChange={setCustomOpen} prefs={prefs} role={rm.role} plan={plan} gapOf={gapOf} onRole={() => { setCustomOpen(false); setRoleOpen(true); }} />
     </>
   );
@@ -464,11 +464,9 @@ function NextAction({ plan }: { plan: PlannedPhase[] }) {
 }
 
 function RoleDialog({ open, onOpenChange, current, plan }: { open: boolean; onOpenChange: (o: boolean) => void; current: string | null; plan: PlannedPhase[] }) {
-  const qc = useQueryClient();
-  const [pick, setPick] = useState<string>(current ?? ROLE_NAMES[0]!);
-  const m = useMutation({
-    mutationFn: () => setTargetRole(pick),
-    onSuccess: () => { toast.success(`Roadmap rebuilt for ${pick}`); qc.invalidateQueries({ queryKey: ["profile"] }); onOpenChange(false); },
+  const [pick, setPick] = useState<string>(current ?? TARGET_ROLE_NAMES[0]!);
+  const m = useProfileUpdate({
+    onSuccess: (role) => { toast.success(`Roadmap rebuilt for ${role}`); onOpenChange(false); },
     onError: () => toast.error("Couldn't update your target role."),
   });
   const next = findRoadmap(pick);
@@ -483,7 +481,7 @@ function RoleDialog({ open, onOpenChange, current, plan }: { open: boolean; onOp
           <DialogDescription>Your roadmap is rebuilt for the role you choose. This also updates the target role on your profile.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 sm:grid-cols-2">
-          {ROLE_NAMES.map((r) => (
+          {TARGET_ROLE_NAMES.map((r) => (
             <button key={r} onClick={() => setPick(r)} className={cn("rounded-lg border px-3 py-2 text-left text-sm transition", pick === r ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted")}>{r}</button>
           ))}
         </div>
@@ -494,7 +492,7 @@ function RoleDialog({ open, onOpenChange, current, plan }: { open: boolean; onOp
         )}
         <DialogFooter>
           <button className={btn} onClick={() => onOpenChange(false)}>Cancel</button>
-          <button className={btnPrimary} disabled={m.isPending || pick === current} onClick={() => m.mutate()}>Build roadmap</button>
+          <button className={btnPrimary} disabled={m.isPending || pick === current} onClick={() => m.save({ target_role: pick })}>Build roadmap</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

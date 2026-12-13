@@ -17,12 +17,14 @@ export const STATUS_LABEL: Record<Status, string> = {
 export const SOURCE_LABEL = { self: "Self-reported", assessment: "Assessment-based", project: "Project-based" } as const;
 
 const req = (skill: string, level: number, importance: Importance = "Required"): Requirement => ({ skill, level, importance });
+const backendRequirements = [req("JavaScript", 3), req("Node.js", 3), req("SQL", 3), req("REST APIs", 3), req("Data Structures", 2), req("Git", 2), req("Docker", 2), req("System Design", 2), req("CI/CD", 1, "Preferred"), req("AWS", 1, "Preferred")];
 
 /** Role profiles: the skills each target role is configured to require. */
 export const ROLE_REQUIREMENTS: Record<string, Requirement[]> = {
   "Frontend Engineer": [req("JavaScript", 3), req("TypeScript", 3), req("React", 3), req("REST APIs", 2), req("Accessibility", 2), req("Testing", 2), req("Git", 2), req("System Design", 2, "Preferred"), req("CI/CD", 1, "Preferred")],
   "Java Full Stack Developer": [req("Java", 3), req("Spring Boot", 3), req("SQL", 3), req("Data Structures", 2), req("Algorithms", 2), req("JavaScript", 2), req("React", 2), req("REST APIs", 3), req("Git", 2), req("Docker", 2), req("CI/CD", 1, "Preferred"), req("AWS", 1, "Preferred")],
-  "Backend Developer": [req("JavaScript", 3), req("Node.js", 3), req("SQL", 3), req("REST APIs", 3), req("Data Structures", 2), req("Git", 2), req("Docker", 2), req("System Design", 2), req("CI/CD", 1, "Preferred"), req("AWS", 1, "Preferred")],
+  "Backend Developer": backendRequirements,
+  "Backend Engineer": backendRequirements,
   "Python Developer": [req("Python", 3), req("REST APIs", 3), req("SQL", 2), req("Data Structures", 2), req("Algorithms", 2), req("Testing", 2), req("Git", 2), req("Docker", 2, "Preferred"), req("CI/CD", 1, "Preferred")],
   "Data Analyst": [req("SQL", 3), req("Python", 2), req("Statistics", 3), req("Dashboards", 3), req("Git", 1, "Preferred")],
   "Data Engineer": [req("Python", 3), req("SQL", 3), req("Spark", 2), req("Airflow", 2), req("Git", 2), req("Docker", 2), req("AWS", 2, "Preferred"), req("CI/CD", 1, "Preferred")],

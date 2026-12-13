@@ -1,9 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
-import { updateProfile } from "@/lib/user-data";
-import { profileQuery } from "@/lib/user-data";
+import { profileQuery, useProfileUpdate } from "@/lib/user-data";
 import { PageHeader } from "@/components/app-shell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
@@ -35,36 +34,27 @@ function ProfilePage() {
 
 function ProfileContent() {
   const { data: profile } = useSuspenseQuery(profileQuery);
-  const qc = useQueryClient();
   const name = profile?.full_name || profile?.email?.split("@")[0] || "";
   const initials = name.slice(0, 1).toUpperCase() || "?";
 
   const [fullName, setFullName] = useState("");
   const [targetRole, setTargetRole] = useState("");
-  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    if (profile) {
-      setFullName(profile.full_name ?? "");
-      setTargetRole(profile.target_role);
-    }
-  }, [profile]);
+  useEffect(() => setFullName(profile?.full_name ?? ""), [profile?.full_name]);
+  useEffect(() => setTargetRole(profile?.target_role ?? ""), [profile?.target_role]);
 
-  async function save() {
-    setSaving(true);
-    try {
-      await updateProfile({ full_name: fullName.trim() || null, target_role: targetRole.trim() || "Frontend Engineer" });
-    } catch {
-      setSaving(false);
-      toast.error("Could not save your profile. Try again.");
-      return;
-    }
-    setSaving(false);
-    await qc.invalidateQueries({ queryKey: ["profile"] });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-    toast.success("Profile updated");
+  const update = useProfileUpdate({
+    onSuccess: () => {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+      toast.success("Profile updated");
+    },
+    onError: () => toast.error("Could not save your profile. Try again."),
+  });
+
+  function save() {
+    update.save({ full_name: fullName.trim() || null, target_role: targetRole.trim() || "Frontend Engineer" });
   }
 
   return (
@@ -103,7 +93,7 @@ function ProfileContent() {
         </div>
 
         <div className="mt-8 flex items-center gap-3">
-          <Button onClick={save} disabled={saving} className="min-w-28">
+          <Button onClick={save} disabled={!profile || update.isPending} className="min-w-28">
             {saved ? (
               <>
                 <Check className="size-4" /> Saved

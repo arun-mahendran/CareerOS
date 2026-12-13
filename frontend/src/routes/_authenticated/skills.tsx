@@ -6,10 +6,10 @@ import { BookOpen, Briefcase, ChevronDown, ClipboardCheck, ExternalLink, Info, M
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { profileQuery } from "@/lib/user-data";
+import { profileQuery, useProfileUpdate } from "@/lib/user-data";
 import { jobCatalogQuery } from "@/lib/job-catalog";
-import { ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
-import { addPrioritySkills, roadmapPrefsQuery, setTargetRole } from "@/lib/roadmap/service";
+import { TARGET_ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
+import { addPrioritySkills, roadmapPrefsQuery } from "@/lib/roadmap/service";
 import {
   CATEGORY_ORDER, LEVELS, SOURCE_LABEL, STATUS_LABEL, analyze, readiness, requirementsFor, saveSkillLevels, userSkillsQuery,
   type Analyzed, type Status,
@@ -239,7 +239,7 @@ function Skills() {
       <SkillSheet r={open} onClose={() => setOpenSkill(null)} added={!!open && inRoadmap.has(open.skill.toLowerCase())} busy={add.isPending}
         onAdd={() => open && add.mutate([open.skill])} />
       <AssessDialog open={assessOpen} onOpenChange={setAssessOpen} items={items} />
-      <RoleDialog open={roleOpen} onOpenChange={setRoleOpen} current={rm?.role ?? null} onDone={() => nav({ search: {} })} />
+      <RoleDialog key={rm?.role} open={roleOpen} onOpenChange={setRoleOpen} current={rm?.role ?? null} onDone={() => nav({ search: {} })} />
     </>
   );
 }
@@ -436,11 +436,9 @@ function AssessDialog({ open, onOpenChange, items }: { open: boolean; onOpenChan
 }
 
 function RoleDialog({ open, onOpenChange, current, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; current: string | null; onDone: () => void }) {
-  const qc = useQueryClient();
-  const [pick, setPick] = useState(current ?? ROLE_NAMES[0]!);
-  const m = useMutation({
-    mutationFn: () => setTargetRole(pick),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["profile"] }); toast.success(`Target role set to ${pick}`); onOpenChange(false); onDone(); },
+  const [pick, setPick] = useState(current ?? TARGET_ROLE_NAMES[0]!);
+  const m = useProfileUpdate({
+    onSuccess: (role) => { toast.success(`Target role set to ${role}`); onOpenChange(false); onDone(); },
     onError: () => toast.error("Couldn't update your target role."),
   });
   return (
@@ -451,13 +449,13 @@ function RoleDialog({ open, onOpenChange, current, onDone }: { open: boolean; on
           <DialogDescription>Updates your profile and your roadmap. Your skill ratings and roadmap progress are kept.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 sm:grid-cols-2">
-          {ROLE_NAMES.map((r) => (
+          {TARGET_ROLE_NAMES.map((r) => (
             <button key={r} onClick={() => setPick(r)} className={cn("rounded-lg border px-3 py-2 text-left text-sm transition", pick === r ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted")}>{r}</button>
           ))}
         </div>
         <DialogFooter>
           <button className={btn} onClick={() => onOpenChange(false)}>Cancel</button>
-          <button className={btnPrimary} disabled={m.isPending || pick === current} onClick={() => m.mutate()}>Save role</button>
+          <button className={btnPrimary} disabled={m.isPending || pick === current} onClick={() => m.save({ target_role: pick })}>Save role</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

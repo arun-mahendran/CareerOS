@@ -63,12 +63,6 @@ export async function savePrefs(p: Prefs) {
   if (error) throw error;
 }
 
-export async function setTargetRole(role: string) {
-  const id = await getUserId();
-  const { error } = await db.from("profiles").update({ target_role: role }).eq("id", id);
-  if (error) throw error;
-}
-
 // ---------- Personalisation ----------
 
 export type GapState = "missing" | "partial" | "strong" | null;
@@ -101,6 +95,8 @@ export function buildPlan(rm: RoleRoadmap, progress: ProgressRow[], prefs: Prefs
       const blockers = (a.prereqs ?? []).filter((p) => !doneLike(p)).map((p) => ACTIVITIES[p]?.title ?? p);
       return {
         ...a, gap,
+        // A shared track can have more than one profile title.
+        title: a.id.endsWith("-project") ? `Build a portfolio project for ${rm.role}` : a.title,
         priority: !!a.skill && priority.has(a.skill.toLowerCase()),
         optional: gap === "strong" || (prefs.skill_level !== "beginner" && a.difficulty === "Beginner"),
         status: statusOf(a.id), completedAt: byId.get(a.id)?.completed_at ?? null,

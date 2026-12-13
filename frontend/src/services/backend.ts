@@ -194,6 +194,14 @@ export const auth = {
   invalidate() {
     apiUserCache = null;
   },
+  // Keep subsequent route guards and profile reads in sync without another /auth/me.
+  syncProfile(id: string, patch: Partial<Pick<AppUser, "full_name" | "target_role">>) {
+    if (apiUserCache) {
+      apiUserCache = apiUserCache.then((user) =>
+        user?.id === id ? { ...user, ...patch } : user,
+      );
+    }
+  },
 };
 
 export async function getUserId() {

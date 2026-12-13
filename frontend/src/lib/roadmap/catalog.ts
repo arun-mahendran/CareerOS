@@ -429,9 +429,17 @@ export const ROLE_ROADMAPS: RoleRoadmap[] = [
 
 export const ROLE_NAMES = ROLE_ROADMAPS.map((r) => r.role);
 
+// Accept FastAPI's title in candidate selectors without creating a second set of progress IDs.
+const backendEngineer = {
+  ...ROLE_ROADMAPS.find((r) => r.role === "Backend Developer")!,
+  role: "Backend Engineer",
+};
+export const TARGET_ROLE_NAMES = [...ROLE_NAMES, backendEngineer.role];
+
 export function findRoadmap(role: string | null | undefined): RoleRoadmap | null {
   if (!role) return null;
   const r = role.trim().toLowerCase();
+  if (r === backendEngineer.role.toLowerCase()) return backendEngineer;
   return ROLE_ROADMAPS.find((x) => x.role.toLowerCase() === r)
     ?? ROLE_ROADMAPS.find((x) => r.includes(x.role.toLowerCase()) || x.role.toLowerCase().includes(r))
     ?? null;

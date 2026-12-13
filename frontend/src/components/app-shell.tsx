@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import {
   LayoutGrid,
@@ -30,10 +30,9 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { AiAssistantPanel } from "@/components/ai-assistant-panel";
-import { auth, USE_API } from "@/services/backend";
-import { profileQuery } from "@/lib/user-data";
-import { ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
-import { setTargetRole } from "@/lib/roadmap/service";
+import { USE_API } from "@/services/backend";
+import { profileQuery, useProfileUpdate } from "@/lib/user-data";
+import { TARGET_ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
 import { ROLE_REQUIREMENTS, analyze, readiness, userSkillsQuery } from "@/lib/skills/model";
 import { subscriptionStatusQuery } from "@/lib/subscription";
 import { useUnreadNotifications } from "@/lib/notifications";
@@ -186,7 +185,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const signOut = useSessionLogout();
   const { data: profile } = useQuery(profileQuery);
-  const qc = useQueryClient();
 
   const unread = useUnreadNotifications();
   const showUnread = hasUnreadNotifications(unread.data?.count, unread.isError);
@@ -211,12 +209,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const requirements = role ? ROLE_REQUIREMENTS[role.role] ?? [] : [];
   const analyzed = analyze(requirements, skills.data ?? [], role?.role, "role");
   const readinessScore = readiness(analyzed);
-  const updateRole = useMutation({
-    mutationFn: (targetRole: string) => setTargetRole(targetRole),
-    onSuccess: async (_, targetRole) => {
-      await qc.invalidateQueries({ queryKey: ["profile"] });
-      toast.success(`Target role set to ${targetRole}`);
-    },
+  const updateRole = useProfileUpdate({
+    onSuccess: (targetRole) => toast.success(`Target role set to ${targetRole}`),
     onError: () => toast.error("Couldn't update your target role."),
   });
 
@@ -295,13 +289,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  disabled={updateRole.isPending}
+                  disabled={!profile || updateRole.isPending}
+                  aria-busy={updateRole.isPending}
                   aria-label={`Target role: ${profile?.target_role ?? "not selected"}. Change target role`}
                   className="inline-flex h-9 min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm shadow-sm transition-colors hover:bg-muted disabled:opacity-60"
                 >
                   <Briefcase className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate">
-                    <span className="text-muted-foreground">Target: </span>
+                    <span className="text-muted-foreground">{updateRole.isPending ? "Saving… " : "Target: "}</span>
                     <span className="font-medium">{profile?.target_role ?? "Select a role"}</span>
                   </span>
                   <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
@@ -309,10 +304,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-64">
                 <DropdownMenuLabel>Choose your target role</DropdownMenuLabel>
-                {ROLE_NAMES.map((roleName) => (
+                {TARGET_ROLE_NAMES.map((roleName) => (
                   <DropdownMenuItem
                     key={roleName}
-                    onSelect={() => updateRole.mutate(roleName)}
+                    disabled={updateRole.isPending || profile?.target_role === roleName}
+                    onSelect={() => updateRole.save({ target_role: roleName })}
                     className="justify-between"
                   >
                     {roleName}
@@ -406,7 +402,6 @@ function ProfileMenu({
   collapsed?: boolean;
   premium?: boolean;
 }) {
-  const qc = useQueryClient();
   const { data: profile } = useQuery(profileQuery);
   const navigate = useNavigate();
 

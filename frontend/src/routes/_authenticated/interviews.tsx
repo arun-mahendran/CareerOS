@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Skeleton } from "@/components/ui/skeleton";
 import { profileQuery, savedJobsQuery } from "@/lib/user-data";
 import { jobCatalogQuery } from "@/lib/job-catalog";
-import { ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
+import { TARGET_ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
 import { ROLE_REQUIREMENTS, analyze, userSkillsQuery } from "@/lib/skills/model";
 import { COACH, TYPE_LABEL, pickQuestions, shuffle, type Difficulty, type InterviewType, type Question } from "@/lib/interview/bank";
 import { createSession, sessionsQuery, updateSession, type Answer, type Feedback, type Session } from "@/lib/interview/sessions";
@@ -61,7 +61,7 @@ function Interviews() {
   const sessions = sessionsQ.data ?? [];
   const current = "id" in view ? sessions.find((s) => s.id === view.id) : undefined;
 
-  if (view.kind === "session" && current) return <Workspace s={current} role={role} onExit={() => setView({ kind: "home" })} onFinish={() => setView({ kind: "report", id: current.id })} />;
+  if (view.kind === "session" && current) return <Workspace s={current} role={current.target_role ?? role} onExit={() => setView({ kind: "home" })} onFinish={() => setView({ kind: "report", id: current.id })} />;
   if (view.kind === "report" && current) return <Report s={current} onReview={() => setView({ kind: "session", id: current.id })} onHome={() => setView({ kind: "home" })} onStarted={(id) => setView({ kind: "session", id })} />;
 
   return (
@@ -98,13 +98,19 @@ function Setup({ role, search, onStarted, recent, onOpen }: { role: string | nul
   const presetJob = search.job ? jobs.find((j) => j.id === search.job) : undefined;
   const presetCompany = search.company ?? presetJob?.company;
   const [type, setType] = useState<InterviewType>(presetCompany ? "company" : "technical");
-  const [targetRole, setTargetRole] = useState(role ?? ROLE_NAMES[0]!);
+  const [selection, setSelection] = useState({ profileRole: role, targetRole: role ?? TARGET_ROLE_NAMES[0]! });
+  const { targetRole } = selection;
   const [company, setCompany] = useState(presetCompany ?? "");
   const [jobId, setJobId] = useState<string>(presetJob?.id ?? "");
   const [difficulty, setDifficulty] = useState<Difficulty>("Intermediate");
   const [count, setCount] = useState(5);
   const [topic, setTopic] = useState("");
   const [mode, setMode] = useState<"guided" | "mock">("guided");
+
+  if (selection.profileRole !== role) {
+    setSelection({ profileRole: role, targetRole: role ?? TARGET_ROLE_NAMES[0]! });
+    setTopic("");
+  }
 
   const job = jobId ? jobs.find((j) => j.id === jobId) : undefined;
   const reqSkills = job ? job.skills : (ROLE_REQUIREMENTS[targetRole] ?? []).map((r) => r.skill);
@@ -143,7 +149,7 @@ function Setup({ role, search, onStarted, recent, onOpen }: { role: string | nul
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {type !== "hr" && (
               <L label="Target role">
-                <select value={targetRole} onChange={(e) => setTargetRole(e.target.value)} className={field}>{ROLE_NAMES.map((r) => <option key={r}>{r}</option>)}</select>
+                <select value={targetRole} onChange={(e) => { setSelection({ profileRole: role, targetRole: e.target.value }); setTopic(""); }} className={field}>{TARGET_ROLE_NAMES.map((r) => <option key={r}>{r}</option>)}</select>
               </L>
             )}
             {type === "company" && (
