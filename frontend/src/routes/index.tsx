@@ -258,7 +258,7 @@ function WorkspacePreview() {
     <div className="relative overflow-hidden rounded-2xl border bg-card text-left shadow-float" aria-label="CareerOS dashboard preview">
       <div className="flex min-h-[457px]">
         <aside className="hidden w-48 shrink-0 flex-col overflow-hidden border-r bg-sidebar p-2 md:flex">
-          <div className="mb-3 flex h-9 items-center px-2">
+          <div className="mb-3 flex h-9 items-center px-2 [&>.careeros-logo]:w-28">
             <Logo to={null} />
           </div>
           <div className="flex flex-1 flex-col justify-between">
