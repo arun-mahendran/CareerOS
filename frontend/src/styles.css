@@ -278,17 +278,9 @@
 
 /* Sign-in styling is scoped so the existing workspace remains unchanged. */
 .auth-page {
-  --primary: oklch(.58 .23 278);
-  --primary-foreground: #fff;
-  --foreground: oklch(.19 .035 270);
-  --muted-foreground: oklch(.51 .045 270);
-  --border: oklch(.88 .018 272);
-  --input: var(--border);
-  --card: #fff;
-  --secondary: oklch(.94 .028 278);
   --auth-title-gradient: linear-gradient(100deg, #5749f5, #873cf5);
   --auth-button-gradient: linear-gradient(110deg, #5547f5, #803cf3);
-  --auth-panel-shadow: 0 18px 36px rgb(22 28 56 / 13%), 0 2px 5px rgb(22 28 56 / 5%);
+  --auth-panel-shadow: var(--shadow-float);
   --google-blue: #4285f4;
   --google-green: #34a853;
   --google-yellow: #fbbc05;
@@ -300,7 +292,7 @@
   padding: 40px 6% 42px;
   display: flex;
   flex-direction: column;
-  background: #fafbff;
+  background: var(--background);
 }
 .auth-page::before {
   content: "";
@@ -308,59 +300,63 @@
   z-index: -1;
   inset: 0;
   background:
-    radial-gradient(ellipse at 9% 24%, rgb(222 230 255 / 62%), transparent 32%),
-    radial-gradient(ellipse at 96% 28%, rgb(239 232 255 / 50%), transparent 30%),
-    linear-gradient(rgb(191 199 221 / 22%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(191 199 221 / 22%) 1px, transparent 1px);
+    radial-gradient(ellipse at 9% 24%, color-mix(in oklab, var(--primary) 18%, transparent), transparent 32%),
+    radial-gradient(ellipse at 96% 28%, color-mix(in oklab, var(--accent) 70%, transparent), transparent 30%),
+    linear-gradient(color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 1px);
   background-size: auto, auto, 76px 76px, 76px 76px;
 }
 .auth-header { max-width: 1200px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
 .auth-header .careeros-logo { width: 168px; }
-.auth-home-link { color: var(--muted-foreground); font-size: 14px; font-weight: 400; gap: 8px; }
+.auth-home-link { color: var(--muted-foreground); font-size: 14px; font-weight: 400; gap: 8px; transition: color 150ms ease, background-color 150ms ease; }
+.auth-home-link:hover { color: var(--accent-foreground); background-color: var(--accent); }
+.auth-home-link:active { color: var(--accent-foreground); background-color: color-mix(in oklab, var(--accent) 78%, var(--primary)); }
+.auth-home-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .auth-home-link svg { width: 17px; height: 17px; }
 .auth-layout { max-width: 1200px; width: 100%; margin: auto; padding-top: 12px; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(420px, 1fr); gap: 6%; align-items: center; flex: 1; }
 .auth-journey h1 { font-size: 52px; line-height: 1.08; letter-spacing: -.035em; font-weight: 800; }
 .auth-title-accent { background: var(--auth-title-gradient); background-clip: text; color: transparent; }
 .auth-intro { font-size: 20px; color: var(--muted-foreground); margin-top: 20px; }
-.auth-form-panel { background: rgb(255 255 255 / 94%); border: 1px solid var(--border); border-radius: 20px; padding: 26px 30px 24px; box-shadow: var(--auth-panel-shadow); }
+.auth-form-panel { background: color-mix(in oklab, var(--card) 94%, transparent); border: 1px solid var(--border); border-radius: 20px; padding: 26px 30px 24px; box-shadow: var(--auth-panel-shadow); }
 .auth-form-panel h2 { letter-spacing: -.025em; }
-.auth-google { background: #fff; box-shadow: 0 1px 2px rgb(25 33 60 / 10%); border-color: #cbd1e0; }
+.auth-google { background: var(--card); box-shadow: var(--shadow-soft); border-color: var(--input); color: var(--foreground); }
 .google-mark { width: 22px !important; height: 22px !important; }
 .google-blue { fill: var(--google-blue); }.google-green { fill: var(--google-green); }.google-yellow { fill: var(--google-yellow); }.google-red { fill: var(--google-red); }
 .auth-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; color: var(--foreground); }
-.auth-input { width: 100%; height: 47px; border: 1px solid #cbd1e0; border-radius: 10px; background: #fff; color: var(--foreground); padding: 0 14px; font-size: 14px; outline: none; box-shadow: 0 1px 2px rgb(25 33 60 / 8%); }
+.auth-input { width: 100%; height: 47px; border: 1px solid var(--input); border-radius: 10px; background: var(--background); color: var(--foreground); padding: 0 14px; font-size: 14px; outline: none; box-shadow: var(--shadow-soft); }
 .auth-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 12%, transparent); }
-.auth-input::placeholder { color: #8190ad; }
+.auth-input::placeholder { color: var(--muted-foreground); }
 .auth-input-wrap { position: relative; }
-.auth-input-wrap > svg { position: absolute; left: 16px; top: 15px; width: 18px; height: 18px; color: #71819f; pointer-events: none; }
+.auth-input-wrap > svg { position: absolute; left: 16px; top: 15px; width: 18px; height: 18px; color: var(--muted-foreground); pointer-events: none; }
 .auth-input-wrap .auth-input { padding-left: 48px; padding-right: 45px; }
-.auth-password-toggle { position: absolute; right: 7px; top: 5px; color: #71819f; }
+.auth-password-toggle { position: absolute; right: 7px; top: 5px; color: var(--muted-foreground); }
 .auth-options { display: flex; align-items: center; justify-content: space-between; min-height: 20px; }
 .auth-remember { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
 .auth-remember input { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); }
-.auth-submit { background-image: var(--auth-button-gradient); box-shadow: 0 5px 12px rgb(86 65 225 / 18%); margin-top: 8px; }
+.auth-submit { background-image: var(--auth-button-gradient); box-shadow: 0 5px 12px color-mix(in oklab, var(--primary) 22%, transparent); margin-top: 8px; }
 .journey-art { position: relative; height: 320px; margin-top: 29px; }
-.journey-tile { position: absolute; border: 1px solid #d9deeb; background: rgb(255 255 255 / 92%); border-radius: 14px; padding: 14px; box-shadow: 0 8px 18px rgb(28 36 66 / 10%), 0 1px 3px rgb(28 36 66 / 5%); font-size: 13px; }
+.journey-tile { position: absolute; border: 1px solid var(--border); background: color-mix(in oklab, var(--card) 94%, transparent); border-radius: 14px; padding: 14px; box-shadow: var(--shadow-soft); font-size: 13px; }
 .journey-tile strong { font-weight: 700; }.journey-tile p { margin-top: 4px; color: var(--muted-foreground); }
 .journey-readiness { top: 0; left: 5px; width: 260px; transform: rotate(-3deg); }
 .journey-readiness-content { display: flex; align-items: center; gap: 12px; }
-.journey-icon { display: grid; place-items: center; width: 45px; height: 45px; flex-shrink: 0; border-radius: 10px; background: #eff0ff; color: #635bfa; }
+.journey-icon { display: grid; place-items: center; width: 45px; height: 45px; flex-shrink: 0; border-radius: 10px; background: var(--accent); color: var(--primary); }
 .journey-icon svg { width: 24px; height: 24px; }
 .journey-readiness-copy p { margin: 0 0 2px; color: var(--muted-foreground); }.journey-readiness-copy strong { font-size: 25px; line-height: 1; }
-.journey-growth { display: flex; align-items: center; gap: 3px; margin-left: auto; padding: 4px 7px; border-radius: 12px; background: #dcf8ec; color: #14a76c; font-size: 11px; }
+.journey-growth { display: flex; align-items: center; gap: 3px; margin-left: auto; padding: 4px 7px; border-radius: 12px; background: var(--tint-green); color: var(--tint-green-ink); font-size: 11px; }
 .journey-growth svg { width: 12px; height: 12px; }
-.journey-meter { height: 6px; background: #e4e6f0; border-radius: 10px; margin-top: 12px; }.journey-meter span { display: block; width: 82%; height: 100%; border-radius: inherit; background: var(--auth-button-gradient); }
+.journey-meter { height: 6px; background: var(--muted); border-radius: 10px; margin-top: 12px; }.journey-meter span { display: block; width: 82%; height: 100%; border-radius: inherit; background: var(--auth-button-gradient); }
 .journey-steps { position: absolute; top: 145px; left: 0; right: 0; display: flex; justify-content: space-between; margin: 0; padding: 0 20px; list-style: none; }
-.journey-steps::before { content: ""; position: absolute; top: 19px; left: 7%; right: 7%; height: 2px; background: #b7c1d9; }
+.journey-steps::before { content: ""; position: absolute; top: 19px; left: 7%; right: 7%; height: 2px; background: var(--border); }
 .journey-steps li { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 7px; font-size: 14px; color: var(--foreground); }
-.journey-step-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #cbd2e2; border-radius: 50%; background: #fff; color: #536789; }
+.journey-step-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--muted-foreground); }
 .journey-step-icon svg { width: 20px; height: 20px; }
-.journey-steps .is-current .journey-step-icon { border-color: #6445f6; background: var(--auth-button-gradient); color: #fff; box-shadow: 0 4px 10px rgb(86 65 225 / 22%); }
+.journey-steps .is-current .journey-step-icon { border-color: var(--primary); background: var(--auth-button-gradient); color: #fff; box-shadow: 0 4px 10px color-mix(in oklab, var(--primary) 24%, transparent); }
 .journey-cards { position: absolute; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .journey-matches, .journey-roadmap { position: relative; inset: auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px; }
-.journey-card-chevron { width: 17px; height: 17px; margin-left: auto; flex: 0 0 auto; color: #71819f; }
+.journey-card-chevron { width: 17px; height: 17px; margin-left: auto; flex: 0 0 auto; color: var(--muted-foreground); }
 .journey-roadmap-copy { min-width: 0; flex: 1; }.journey-roadmap-copy p { margin-top: 3px; white-space: nowrap; }
-.journey-segments { display: flex; gap: 4px; margin-top: 9px; }.journey-segments span { height: 5px; flex: 1; border-radius: 5px; background: #dce0eb; }.journey-segments span.is-complete { background: var(--primary); }
+.journey-segments { display: flex; gap: 4px; margin-top: 9px; }.journey-segments span { height: 5px; flex: 1; border-radius: 5px; background: var(--muted); }.journey-segments span.is-complete { background: var(--primary); }
+:root.dark .auth-page { --auth-title-gradient: linear-gradient(100deg, var(--primary), oklch(0.78 0.16 300)); }
 @media (max-width: 1100px) {
   .auth-page { padding-inline: 4%; }
   .auth-layout { grid-template-columns: minmax(0, 1.05fr) minmax(390px, 1fr); gap: 4%; }
