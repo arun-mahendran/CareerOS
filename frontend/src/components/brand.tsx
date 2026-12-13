@@ -4,18 +4,21 @@ import careerosLogo from "@/assets/careeros-logo.png";
 import { LIFECYCLE } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-export function Logo({ to = "/" }: { to?: "/" | "/dashboard" | "/admin" }) {
+export function Logo({ to = "/" }: { to?: "/" | "/dashboard" | "/admin" | null }) {
+  const className =
+    "careeros-logo relative block aspect-[4.15] w-32 overflow-hidden rounded-md dark:bg-white";
+  // Frame the wordmark without the transparent margins in the supplied artwork.
+  const image = (
+    <img
+      src={careerosLogo}
+      alt="CareerOS"
+      className="absolute top-1/2 left-1/2 w-[136%] max-w-none -translate-x-1/2 -translate-y-[51%] dark:w-[128%]"
+    />
+  );
+  if (to === null) return <span className={className}>{image}</span>;
   return (
-    <Link
-      to={to}
-      className="careeros-logo relative block aspect-[4.15] w-32 overflow-hidden rounded-md dark:bg-white"
-    >
-      {/* Frame the wordmark without the transparent margins in the supplied artwork. */}
-      <img
-        src={careerosLogo}
-        alt="CareerOS"
-        className="absolute top-1/2 left-1/2 w-[136%] max-w-none -translate-x-1/2 -translate-y-[51%] dark:w-[128%]"
-      />
+    <Link to={to} className={className}>
+      {image}
     </Link>
   );
 }
