@@ -30,6 +30,7 @@ def user_out(user: User) -> dict:
         "id": user.id, "email": user.email, "role": user.role.value,
         "full_name": p.full_name if p else None, "avatar_url": p.avatar_url if p else None,
         "target_role": p.target_role if p else None,
+        "onboarded": p.onboarded if p else False,
     }
 
 
@@ -93,26 +94,31 @@ def logout_everywhere(db: Session, user: User) -> None:
 # ---------------- Google ----------------
 def google_user(db: Session, sub: str, email: str, name: str, picture: str | None) -> str:
     """Find or create the account for a verified Google identity; returns a one-time login code."""
-    email = email.lower().strip()
-    link = db.scalar(select(ConnectedAccount).where(ConnectedAccount.provider == "google", ConnectedAccount.external_id == sub))
-    user = db.get(User, link.user_id) if link else db.scalar(select(User).where(User.email == email))
-    if user:
-        require_auth_allowed(db, user.role)
-    else:
-        require_auth_allowed(db, Role.CANDIDATE)
-    if not user:
-        # Unusable random password: Google users sign in with Google (or set one via "Forgot password").
-        user = _new_candidate(db, email, name or email.split("@")[0], hash_password(secrets.token_urlsafe(32)), picture)
-    if not user.is_active:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled")
-    if not link:
-        db.add(ConnectedAccount(user_id=user.id, provider="google", external_id=sub, connected_at=utcnow()))
-    if picture and user.profile and not user.profile.avatar_url:
-        user.profile.avatar_url = picture
-    code = secrets.token_urlsafe(32)
-    db.add(OAuthLoginCode(code_hash=_sha(code), user_id=user.id, expires_at=utcnow() + timedelta(minutes=2)))
-    db.commit()
-    return code
+    try:
+        email = email.lower().strip()
+        link = db.scalar(select(ConnectedAccount).where(ConnectedAccount.provider == "google", ConnectedAccount.external_id == sub))
+        user = db.get(User, link.user_id) if link else db.scalar(select(User).where(User.email == email))
+        if user:
+            require_auth_allowed(db, user.role)
+        else:
+            require_auth_allowed(db, Role.CANDIDATE)
+        if not user:
+            # The callback verifies Google's email before calling this function.
+            # Google users receive an unusable random password and a role-less profile.
+            user = _new_candidate(db, email, name or email.split("@")[0], hash_password(secrets.token_urlsafe(32)), picture)
+        if not user.is_active:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled")
+        if not link:
+            db.add(ConnectedAccount(user_id=user.id, provider="google", external_id=sub, connected_at=utcnow()))
+        if picture and user.profile and not user.profile.avatar_url:
+            user.profile.avatar_url = picture
+        code = secrets.token_urlsafe(32)
+        db.add(OAuthLoginCode(code_hash=_sha(code), user_id=user.id, expires_at=utcnow() + timedelta(minutes=2)))
+        db.commit()
+        return code
+    except Exception:
+        db.rollback()
+        raise
 
 
 def exchange_code(db: Session, code: str) -> dict:

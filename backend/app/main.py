@@ -1,4 +1,5 @@
 import logging
+import re
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +13,22 @@ from app.routers import ai, data, admin, admin_analytics, analytics, application
 from app.services.maintenance_service import DEFAULT_MAINTENANCE_MESSAGE, MaintenanceModeHTTPException, get_platform_settings, maintenance_payload
 
 log = logging.getLogger("careeros")
+
+
+class OAuthAccessLogFilter(logging.Filter):
+    """Redact credentials that Uvicorn would otherwise include in request URLs."""
+
+    _sensitive = re.compile(r"([?&](?:code|state|access_token|refresh_token)=)[^&\s]+", re.IGNORECASE)
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):
+            args = list(record.args)
+            args[2] = self._sensitive.sub(r"\1[REDACTED]", args[2])
+            record.args = tuple(args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(OAuthAccessLogFilter())
 settings = get_settings()
 
 app = FastAPI(
@@ -98,7 +115,10 @@ async def validation_error(_: Request, exc: RequestValidationError):
 
 @app.exception_handler(IntegrityError)
 async def integrity_error(_: Request, exc: IntegrityError):
-    log.warning("Integrity error: %s", exc.orig)
+    diag = getattr(exc.orig, "diag", None)
+    constraint = getattr(diag, "constraint_name", None)
+    sqlstate = getattr(exc.orig, "pgcode", None)
+    log.warning("Integrity error: constraint=%s sqlstate=%s", constraint or "unknown", sqlstate or "unknown")
     return _err(409, "This conflicts with existing data")
 
 

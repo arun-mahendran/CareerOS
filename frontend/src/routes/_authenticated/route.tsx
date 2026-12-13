@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { auth } from "@/services/backend";
+import { auth, USE_API } from "@/services/backend";
 import { AppShell } from "@/components/app-shell";
 import { SessionTimeout } from "@/components/session-timeout";
 
@@ -8,6 +8,7 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const user = await auth.getUser();
     if (!user) throw redirect({ to: "/auth" });
+    if (USE_API && user.role !== "admin" && !user.onboarded) throw redirect({ to: "/onboarding" });
     return { user };
   },
   component: AuthenticatedLayout,

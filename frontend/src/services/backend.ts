@@ -10,9 +10,16 @@
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import type { AssistantMessage, AssistantReply, AssistantStatus } from "@/lib/ai/assistant.types";
-import { API_BASE, ApiError, request, tokens, type ApiUser } from "./api";
+import { API_BASE, ApiError, api as apiClient, request, tokens, type ApiUser } from "./api";
 
 export const USE_API = !!API_BASE;
+
+export const onboarding = {
+  complete: (targetRole: string) => {
+    if (!USE_API) throw new Error("Onboarding is unavailable in the legacy hosted workspace.");
+    return apiClient.profile.completeOnboarding(targetRole);
+  },
+};
 
 export type AppUser = {
   id: string;
@@ -20,6 +27,7 @@ export type AppUser = {
   full_name: string | null;
   avatar_url: string | null;
   target_role: string | null;
+  onboarded: boolean;
   role: "admin" | "candidate";
 };
 
@@ -30,12 +38,13 @@ const listeners = new Set<Listener>();
 const emit = () => listeners.forEach((l) => l());
 
 let apiUserCache: Promise<AppUser | null> | null = null;
-const fromApi = (u: ApiUser & { target_role?: string | null }): AppUser => ({
+const fromApi = (u: ApiUser): AppUser => ({
   id: u.id,
   email: u.email,
   full_name: u.full_name,
   avatar_url: u.avatar_url,
   target_role: u.target_role ?? null,
+  onboarded: u.onboarded,
   role: u.role === "ADMIN" ? "admin" : "candidate",
 });
 
@@ -54,6 +63,8 @@ async function cloudUser(): Promise<AppUser | null> {
     full_name: (p?.full_name ?? meta["full_name"] ?? meta["name"] ?? null) as string | null,
     avatar_url: (meta["avatar_url"] ?? meta["picture"] ?? null) as string | null,
     target_role: p?.target_role ?? null,
+    // The legacy hosted profile schema has no onboarding field; keep its existing navigation flow.
+    onboarded: true,
     role: isAdmin ? "admin" : "candidate",
   };
 }
@@ -195,7 +206,7 @@ export const auth = {
     apiUserCache = null;
   },
   // Keep subsequent route guards and profile reads in sync without another /auth/me.
-  syncProfile(id: string, patch: Partial<Pick<AppUser, "full_name" | "target_role">>) {
+  syncProfile(id: string, patch: Partial<Pick<AppUser, "full_name" | "target_role" | "onboarded">>) {
     if (apiUserCache) {
       apiUserCache = apiUserCache.then((user) =>
         user?.id === id ? { ...user, ...patch } : user,

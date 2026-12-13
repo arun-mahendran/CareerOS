@@ -5,12 +5,20 @@ from pydantic import BaseModel, Field
 from app.schemas import ORM
 
 
+SUPPORTED_TARGET_ROLES = {
+    "Frontend Engineer", "Java Full Stack Developer", "Backend Developer", "Python Developer",
+    "Data Analyst", "Data Engineer", "Backend Engineer",
+}
+
+
 class UserOut(ORM):
     id: str
     email: str
     role: str
     full_name: str | None = None
     avatar_url: str | None = None
+    target_role: str | None = None
+    onboarded: bool = False
 
 
 class ProfileOut(ORM):
@@ -22,7 +30,7 @@ class ProfileOut(ORM):
     linkedin_url: str | None = None
     github_url: str | None = None
     portfolio_url: str | None = None
-    target_role: str
+    target_role: str | None = None
     onboarded: bool
 
 
@@ -36,7 +44,10 @@ class ProfileUpdate(BaseModel):
     github_url: str | None = None
     portfolio_url: str | None = None
     target_role: str | None = None
-    onboarded: bool | None = None
+
+
+class OnboardingCompleteIn(BaseModel):
+    target_role: str = Field(min_length=1, max_length=160)
 
 
 class EducationIn(BaseModel):

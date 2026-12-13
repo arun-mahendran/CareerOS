@@ -5,13 +5,13 @@ from app.models import CareerGoal, Certification, Education, Experience, Profile
 from app.routers import DB, CurrentUser
 from app.schemas.user import (
     CareerGoalIn, CareerGoalOut, CertificationIn, CertificationOut, EducationIn, EducationOut, ExperienceIn,
-    ExperienceOut, ProfileOut, ProfileUpdate, ProjectIn, ProjectOut, UserSkillIn, UserSkillOut,
+    ExperienceOut, OnboardingCompleteIn, ProfileOut, ProfileUpdate, ProjectIn, ProjectOut, SUPPORTED_TARGET_ROLES,
+    UserSkillIn, UserSkillOut,
 )
 from app.services import get_owned, join_csv, split_csv
 from app.services.skill_service import get_or_create_skill
 
 router = APIRouter(tags=["Users"])
-
 
 def _profile(db, user) -> Profile:
     p = db.scalar(select(Profile).where(Profile.user_id == user.id))
@@ -28,9 +28,30 @@ def get_profile(user: CurrentUser, db: DB):
 @router.put("/profile", response_model=ProfileOut)
 def put_profile(body: ProfileUpdate, user: CurrentUser, db: DB):
     p = _profile(db, user)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    values = body.model_dump(exclude_unset=True)
+    if "target_role" in values and values["target_role"] not in SUPPORTED_TARGET_ROLES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a supported target role")
+    for k, v in values.items():
         setattr(p, k, v)
     db.commit()
+    return p
+
+
+@router.post("/profile/onboarding", response_model=ProfileOut)
+def complete_onboarding(body: OnboardingCompleteIn, user: CurrentUser, db: DB):
+    if body.target_role not in SUPPORTED_TARGET_ROLES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a supported target role")
+    if user.role.value == "ADMIN":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Career onboarding is for candidate accounts")
+    p = _profile(db, user)
+    p.target_role = body.target_role
+    p.onboarded = True
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(p)
     return p
 
 

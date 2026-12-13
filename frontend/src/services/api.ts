@@ -141,7 +141,7 @@ const put = <T>(p: string, body?: unknown) => request<T>(p, { method: "PUT", bod
 const del = <T = void>(p: string) => request<T>(p, { method: "DELETE" });
 
 export type Role = "CANDIDATE" | "ADMIN";
-export type ApiUser = { id: string; email: string; role: Role; full_name: string | null; avatar_url: string | null };
+export type ApiUser = { id: string; email: string; role: Role; full_name: string | null; avatar_url: string | null; target_role: string | null; onboarded: boolean };
 export type AuthResponse = { access_token: string; refresh_token: string; expires_in: number; user: ApiUser };
 export type AppStatus = "SAVED" | "APPLIED" | "ASSESSMENT" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN";
 
@@ -155,6 +155,7 @@ export const api = {
   profile: {
     get: () => get("/profile"),
     update: (b: unknown) => put("/profile", b),
+    completeOnboarding: (target_role: string) => post<ApiProfile>("/profile/onboarding", { target_role }),
     list: (section: "education" | "experience" | "projects" | "certifications" | "skills") => get(`/profile/${section}`),
     add: (section: string, b: unknown) => post(`/profile/${section}`, b),
     update_item: (section: string, id: string, b: unknown) => put(`/profile/${section}/${id}`, b),
@@ -243,3 +244,5 @@ export const api = {
     auditLogs: () => get("/admin/audit-logs"),
   },
 };
+
+export type ApiProfile = { target_role: string | null; onboarded: boolean; full_name: string; avatar_url: string | null };

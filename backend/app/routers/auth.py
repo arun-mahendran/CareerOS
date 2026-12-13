@@ -1,5 +1,6 @@
 import secrets
 import time
+import logging
 from collections import defaultdict, deque
 from urllib.parse import urlencode
 
@@ -7,6 +8,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
 from app.routers import DB, CurrentUser
@@ -15,6 +17,7 @@ from app.services import auth_service
 from app.services.maintenance_service import MaintenanceModeHTTPException
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+log = logging.getLogger("careeros.auth")
 
 STATE_COOKIE = "careeros_oauth_state"
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -138,6 +141,17 @@ def google_callback(request: Request, db: DB, code: str | None = None, state: st
         login_code = auth_service.google_user(db, profile["sub"], profile["email"], profile.get("name", ""), profile.get("picture"))
     except MaintenanceModeHTTPException:
         return fail("maintenance")
+    except IntegrityError as exc:
+        db.rollback()
+        diag = getattr(exc.orig, "diag", None)
+        constraint = getattr(diag, "constraint_name", None)
+        sqlstate = getattr(exc.orig, "pgcode", None)
+        log.warning("Google authentication database conflict: constraint=%s sqlstate=%s", constraint or "unknown", sqlstate or "unknown")
+        return fail("google_account_conflict")
+    except SQLAlchemyError as exc:
+        db.rollback()
+        log.warning("Google authentication database failure: type=%s", type(exc).__name__)
+        return fail("google_failed")
     except HTTPException:
         return fail("account_disabled")
     r = RedirectResponse(f"{front}?code={login_code}")

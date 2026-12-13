@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -36,8 +36,8 @@ class Profile(Base, TimestampMixin):
     linkedin_url: Mapped[str | None] = mapped_column(String(300))
     github_url: Mapped[str | None] = mapped_column(String(300))
     portfolio_url: Mapped[str | None] = mapped_column(String(300))
-    target_role: Mapped[str] = mapped_column(String(160), default="Frontend Engineer")
-    onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
+    target_role: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    onboarded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     user: Mapped[User] = relationship(back_populates="profile")
 
 

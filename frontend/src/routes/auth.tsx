@@ -40,7 +40,7 @@ function AuthPage() {
   useEffect(() => {
     const go = async () => {
       const u = await auth.getUser();
-      if (u) navigate({ to: u.role === "admin" ? "/admin" : "/dashboard", replace: true });
+      if (u) navigate({ to: u.role === "admin" ? "/admin" : USE_API && !u.onboarded ? "/onboarding" : "/dashboard", replace: true });
     };
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");

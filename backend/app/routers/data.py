@@ -23,6 +23,7 @@ from app.models import (
     SkillRating, TrackedApplication,
 )
 from app.routers import DB, CurrentUser
+from app.schemas.user import SUPPORTED_TARGET_ROLES
 from app.utils import utcnow
 
 router = APIRouter(prefix="/data", tags=["Workspace data"])
@@ -118,7 +119,8 @@ def _row(obj) -> dict:
 
 def _profile_row(user) -> dict:
     p = user.profile
-    return {"id": user.id, "full_name": p.full_name if p else None, "target_role": p.target_role if p else None}
+    return {"id": user.id, "full_name": p.full_name if p else None, "target_role": p.target_role if p else None,
+            "onboarded": p.onboarded if p else False}
 
 
 # ---------- profile (special-cased: one row per user) ----------
@@ -132,8 +134,13 @@ def patch_profile(user: CurrentUser, db: DB, body: dict = Body(...)):
     p = user.profile or Profile(user_id=user.id, full_name="")
     if "full_name" in body:
         p.full_name = (body["full_name"] or "")[:160]
-    if body.get("target_role"):
-        p.target_role = str(body["target_role"])[:160]
+    if "onboarded" in body:
+        raise HTTPException(422, "Onboarding status is managed by the onboarding endpoint")
+    if "target_role" in body:
+        target_role = body["target_role"]
+        if not isinstance(target_role, str) or target_role not in SUPPORTED_TARGET_ROLES:
+            raise HTTPException(422, "Choose a supported target role")
+        p.target_role = target_role
     db.add(p)
     db.commit()
     db.refresh(user)

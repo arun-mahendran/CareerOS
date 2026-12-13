@@ -54,7 +54,8 @@ function ProfileContent() {
   });
 
   function save() {
-    update.save({ full_name: fullName.trim() || null, target_role: targetRole.trim() || "Frontend Engineer" });
+    const role = targetRole.trim();
+    update.save({ full_name: fullName.trim() || null, ...(role ? { target_role: role } : {}) });
   }
 
   return (

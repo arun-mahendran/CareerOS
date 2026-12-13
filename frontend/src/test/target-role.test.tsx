@@ -25,6 +25,8 @@ vi.mock("@/integrations/lovable/index", () => ({ lovable: {} }));
 const frontend = "Frontend Engineer";
 const backend = "Backend Engineer";
 let savedRole: string;
+let accountOnboarded: boolean;
+let onboardingFails: boolean;
 let client: QueryClient;
 const calls: string[] = [];
 const patch = vi.fn<(role: string) => Promise<Response>>();
@@ -33,6 +35,8 @@ const createResume = vi.fn();
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   savedRole = frontend;
+  accountOnboarded = true;
+  onboardingFails = false;
   calls.length = 0;
   createResume.mockClear();
   auth.invalidate();
@@ -49,13 +53,19 @@ beforeEach(() => {
   );
   patch.mockReset().mockImplementation(async (role) => {
     savedRole = role;
-    return Response.json([{ id: "candidate", full_name: "Test", target_role: role }]);
+    return Response.json([{ id: "candidate", full_name: "Test", target_role: role, onboarded: true }]);
   });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     calls.push(`${init.method} ${path}`);
     if (path === "/data/profiles" && init.method === "PATCH") {
       return patch(JSON.parse(String(init.body)).target_role);
+    }
+    if (path === "/profile/onboarding" && init.method === "POST") {
+      if (onboardingFails) return Response.json({ error: { message: "Save failed" } }, { status: 422 });
+      savedRole = JSON.parse(String(init.body)).target_role;
+      accountOnboarded = true;
+      return Response.json({ target_role: savedRole, onboarded: true, full_name: "Test", avatar_url: null });
     }
     if (path === "/data/resumes" && init.method === "POST") {
       const [resume] = JSON.parse(String(init.body)).rows;
@@ -70,6 +80,7 @@ beforeEach(() => {
         role: "CANDIDATE",
         avatar_url: null,
         target_role: savedRole,
+        onboarded: accountOnboarded,
       });
     if (path === "/system/maintenance") return Response.json({ enabled: false });
     if (path === "/subscription/status") return Response.json({ plan: "FREE" });
@@ -99,6 +110,41 @@ function dashboard() {
   });
   return { ...render(<RouterProvider router={router} />), router };
 }
+
+function onboardingPage() {
+  Object.assign(routeTree.options, { shellComponent: Fragment });
+  const router = createRouter({
+    routeTree,
+    context: { queryClient: client },
+    history: createMemoryHistory({ initialEntries: ["/onboarding"] }),
+  });
+  return { ...render(<RouterProvider router={router} />), router };
+}
+
+it("completes onboarding only after the backend confirms the selected role", async () => {
+  accountOnboarded = false;
+  const { router } = onboardingPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Backend Engineer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue to CareerOS" }));
+
+  expect(await trigger(backend)).toBeVisible();
+  expect(router.state.location.pathname).toBe("/dashboard");
+  expect(within(screen.getByRole("complementary")).getByText(backend)).toBeVisible();
+  expect(calls.filter((call) => call === "POST /profile/onboarding")).toHaveLength(1);
+});
+
+it("keeps new candidates on onboarding when the role save fails", async () => {
+  accountOnboarded = false;
+  onboardingFails = true;
+  const { router } = onboardingPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Backend Engineer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue to CareerOS" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your selection wasn’t saved");
+  expect(router.state.location.pathname).toBe("/onboarding");
+  expect(savedRole).toBe(frontend);
+  expect(accountOnboarded).toBe(false);
+});
 
 const trigger = (role: string) =>
   screen.findByRole("button", { name: `Target role: ${role}. Change target role` });

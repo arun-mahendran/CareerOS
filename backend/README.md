@@ -1,5 +1,11 @@
 # CareerOS API (FastAPI + SQLAlchemy + PostgreSQL)
 
+## Candidate onboarding and hosted fallback
+
+When `VITE_API_URL` is configured, FastAPI/PostgreSQL owns registration, role selection and onboarding. New candidate profiles have a null `target_role` and `onboarded=false` until the authenticated onboarding endpoint saves both in one transaction. Existing profiles are marked complete by Alembic revision `0008_candidate_onboarding` without changing saved roles.
+
+When `VITE_API_URL` is absent, the legacy hosted Supabase/Lovable path remains active. It keeps its existing registration, profile schema and navigation behavior; it does not use the FastAPI onboarding gate because the hosted profile schema has no `onboarded` field. No Supabase schema or policy is changed by the FastAPI onboarding feature. Removing that fallback requires migrating its auth, database, server-function and Lovable OAuth/AI dependencies first.
+
 ```
 React (Vite, port 8080) ──REST /api/v1──▶ FastAPI (port 8000) ──SQLAlchemy──▶ PostgreSQL
                                                ├──▶ Google OAuth 2.0 (server-side code flow)

@@ -1,5 +1,5 @@
 import { queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { auth, db, getUserId } from "@/services/backend";
+import { auth, db, getUserId, onboarding, USE_API } from "@/services/backend";
 
 export { getUserId };
 
@@ -34,14 +34,15 @@ export const profileQuery = queryOptions({
       id: u.id,
       email: u.email,
       full_name: u.full_name,
-      target_role: u.target_role ?? "Frontend Engineer",
+      target_role: u.target_role,
       avatar_url: u.avatar_url,
       role: u.role,
+      onboarded: u.onboarded,
     };
   },
 });
 
-type ProfilePatch = { full_name?: string | null; target_role: string };
+type ProfilePatch = { full_name?: string | null; target_role?: string };
 const mutationKey = ["profile", "update"] as const;
 
 export function useProfileUpdate(options: {
@@ -65,13 +66,12 @@ export function useProfileUpdate(options: {
       if (error) throw error;
       if (
         data?.id !== id ||
-        typeof data.target_role !== "string" ||
-        !data.target_role.trim() ||
-        (!("full_name" in patch) && data.target_role !== patch.target_role)
+        ("target_role" in patch && (typeof data.target_role !== "string" || !data.target_role.trim() || data.target_role !== patch.target_role))
       ) {
         throw new Error("Profile update was not confirmed.");
       }
-      const saved: ProfilePatch = { target_role: data.target_role };
+      const saved: ProfilePatch = {};
+      if (typeof data.target_role === "string") saved.target_role = data.target_role;
       if ("full_name" in patch) {
         if (data.full_name !== null && typeof data.full_name !== "string") {
           throw new Error("Profile name was not confirmed.");
@@ -88,7 +88,7 @@ export function useProfileUpdate(options: {
       client.setQueryData(profileQuery.queryKey, (profile) =>
         profile?.id === id ? { ...profile, ...saved } : profile,
       );
-      options.onSuccess(saved.target_role);
+      options.onSuccess(saved.target_role ?? "");
     },
     onError: options.onError,
   });
@@ -97,9 +97,37 @@ export function useProfileUpdate(options: {
     const profile = client.getQueryData(profileQuery.queryKey);
     // Check synchronously too: two selectors can submit before React renders disabled controls.
     if (!profile || client.isMutating({ mutationKey })) return;
-    if (!("full_name" in patch) && profile.target_role === patch.target_role) return;
+    if ("target_role" in patch && profile.target_role === patch.target_role && !("full_name" in patch)) return;
     mutate({ id: profile.id, patch });
   }
 
   return { save, isPending };
+}
+
+export function useCompleteOnboarding() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: ["profile", "onboarding"],
+    networkMode: "always",
+    retry: false,
+    mutationFn: async (targetRole: string) => {
+      const profile = client.getQueryData(profileQuery.queryKey);
+      if (!profile) throw new Error("Your profile could not be loaded.");
+      if (!USE_API) throw new Error("Onboarding is unavailable in the legacy hosted workspace.");
+      const result = await onboarding.complete(targetRole);
+      if (result.target_role !== targetRole || result.onboarded !== true) throw new Error("Your onboarding update was not confirmed.");
+      return { ...result, profileId: profile.id };
+    },
+    onSuccess: async (saved) => {
+      const current = client.getQueryData(profileQuery.queryKey);
+      if (!current || current.id !== saved.profileId) return;
+      await client.cancelQueries({ queryKey: profileQuery.queryKey, exact: true });
+      auth.syncProfile(current.id, { target_role: saved.target_role, onboarded: true });
+      client.setQueryData(profileQuery.queryKey, (previous) =>
+        previous?.id === saved.profileId
+          ? { ...previous, target_role: saved.target_role, onboarded: true }
+          : previous,
+      );
+    },
+  });
 }
