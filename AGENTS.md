@@ -70,7 +70,8 @@ Bound list queries, watch for per-row database calls and check indexes against a
 
 ## 17. Git and change management
 Verify repository, branch, base commit and working tree first. In Codex Local and Cloud, respect the user's explicitly selected working branch and preserve all uncommitted changes. Never automatically switch branches, reset files, stash changes or overwrite user edits.
-Use an isolated branch or worktree when appropriate, defaulting to current main as the base for new work unless the user specifies another base. Keep diffs focused and exclude secrets, caches and unnecessary build output. Never edit main directly or automatically push or merge into it. Require explicit authorization for destructive Git actions.
+For local development, work directly in `D:\Projects\CareerOS` on `main`. Do not create branches, worktrees or duplicate project directories without explicit user approval. If another branch is checked out, ask before switching to `main`.
+Keep diffs focused and exclude secrets, caches and unnecessary build output. Do not automatically commit, push or merge. Require explicit authorization for destructive Git actions.
 
 ## 18. Task execution and completion
 Apply this guide in Local and Cloud and check for narrower instructions in touched directories. Clarify material ambiguity before proceeding. For complex or multi-file tasks, outline a concise plan before editing. Identify affected components, risks and required checks. Skip formal planning for simple, single-file changes.
