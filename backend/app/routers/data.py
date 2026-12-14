@@ -14,7 +14,7 @@ from datetime import date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request, status
-from sqlalchemy import asc, delete, desc, select
+from sqlalchemy import asc, delete, desc, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
@@ -27,6 +27,32 @@ from app.schemas.user import SUPPORTED_TARGET_ROLES
 from app.utils import utcnow
 
 router = APIRouter(prefix="/data", tags=["Workspace data"])
+
+
+def _normalized_resume_title(value: Any) -> str:
+    if not isinstance(value, str):
+        raise HTTPException(422, "Resume name is required")
+    title = " ".join(value.split())
+    if not title or len(title) > 200:
+        raise HTTPException(422, "Resume name must be between 1 and 200 characters")
+    return title
+
+
+def _next_resume_title(db: DB, user_id: str, role: str | None) -> str:
+    base = f"{role.strip()} Resume" if role and role.strip() else "My Resume"
+    titles = set(db.scalars(select(ResumeDocument.title).where(ResumeDocument.user_id == user_id)))
+    if base not in titles:
+        return base
+    suffix = 2
+    while f"{base} ({suffix})" in titles:
+        suffix += 1
+    return f"{base} ({suffix})"
+
+
+def _lock_resume_names(db: DB, user_id: str) -> None:
+    # Transaction-scoped, per-user lock: concurrent creates serialize without a schema change.
+    if db.bind and db.bind.dialect.name == "postgresql":
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(user_id, 72419))))
 
 # resource -> (model, writable columns, conflict key columns for upsert)
 RESOURCES: dict[str, tuple[Any, set[str], list[str]]] = {
@@ -166,8 +192,14 @@ def list_rows(name: str, request: Request, user: CurrentUser, db: DB):
 def create_rows(name: str, user: CurrentUser, db: DB, body: dict = Body(...)):
     model, writable, _ = _resource(name)
     created = []
+    if name == "resumes" and any(raw.get("auto_name") for raw in body.get("rows", [])[:200]):
+        _lock_resume_names(db, user.id)
     for raw in body.get("rows", [])[:200]:
-        obj = model(**_clean(name, raw, model, writable), user_id=user.id)
+        values = dict(raw)
+        auto_name = name == "resumes" and values.pop("auto_name", False) is True
+        if name == "resumes":
+            values["title"] = _next_resume_title(db, user.id, values.get("target_role")) if auto_name else _normalized_resume_title(values.get("title"))
+        obj = model(**_clean(name, values, model, writable), user_id=user.id)
         db.add(obj)
         created.append(obj)
     try:
@@ -209,6 +241,8 @@ def update_rows(name: str, request: Request, user: CurrentUser, db: DB, body: di
     if not conds:
         raise HTTPException(400, "A filter is required")
     values = _clean(name, body, model, writable)
+    if name == "resumes" and "title" in values:
+        values["title"] = _normalized_resume_title(values["title"])
     rows = list(db.scalars(select(model).where(model.user_id == user.id, *conds)))
     for r in rows:
         for k, v in values.items():

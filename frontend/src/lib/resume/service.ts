@@ -1,7 +1,8 @@
 // Resume persistence. Swap these functions for src/services/api.ts calls
 // once the FastAPI server is hosted; the editor only depends on this module.
 import { queryOptions } from "@tanstack/react-query";
-import { db } from "@/services/backend";
+import { db, USE_API } from "@/services/backend";
+import { request } from "@/services/api";
 import type { ResumeData, TemplateId } from "./model";
 
 export type ResumeRecord = {
@@ -28,12 +29,23 @@ export const resumesQuery = queryOptions({
 });
 
 export async function createResume(input: Partial<Omit<ResumeRecord, "id" | "updated_at">>): Promise<ResumeRecord> {
-  const { data, error } = await table().insert(input).select(COLS).single();
+  const { auto_name, ...resumeInput } = input as typeof input & { auto_name?: boolean };
+  if (USE_API) {
+    const [created] = await request<ResumeRecord[]>("/data/resumes", { method: "POST", body: { rows: [{ ...resumeInput, ...(auto_name ? { auto_name: true } : {}) }] } });
+    if (!created) throw new Error("Resume creation returned no document.");
+    return created;
+  }
+  const { data, error } = await table().insert(resumeInput).select(COLS).single();
   if (error) throw error;
   return data;
 }
 
 export async function saveResume(id: string, patch: Partial<Omit<ResumeRecord, "id" | "updated_at">>): Promise<ResumeRecord> {
+  if (USE_API) {
+    const updated = await request<ResumeRecord[]>(`/data/resumes?eq.id=${encodeURIComponent(id)}`, { method: "PATCH", body: patch });
+    if (!updated[0]) throw new Error("Resume not found.");
+    return updated[0];
+  }
   const { data, error } = await table().update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select(COLS).single();
   if (error) throw error;
   return data;

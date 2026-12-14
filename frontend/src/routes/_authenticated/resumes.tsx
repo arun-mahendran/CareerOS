@@ -138,6 +138,10 @@ function ResumeList() {
   });
   const [renaming, setRenaming] = useState<ResumeRecord | null>(null);
   const [deleting, setDeleting] = useState<ResumeRecord | null>(null);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newRole, setNewRole] = useState(profile?.target_role ?? "");
+  const [customName, setCustomName] = useState(false);
   const open = (id: string) => navigate({ to: "/resumes", search: { id } });
   const openOptimizer = (id: string) =>
     navigate({ to: "/resumes/optimizer/$resumeId", params: { resumeId: id } });
@@ -190,12 +194,22 @@ function ResumeList() {
   });
   const newResume = () => {
     const role = profile?.target_role ?? "";
+    setNewRole(role);
+    setNewTitle(role ? `${role} Resume` : "My Resume");
+    setCustomName(false);
+    setCreateDialogOpen(true);
+  };
+  const confirmCreateResume = () => {
+    const role = newRole.trim();
+    if (!newTitle.trim() || newTitle.trim().length > 200) return;
     create.mutate({
-      title: role ? `${role} resume` : "My resume",
-      target_role: role,
+      title: newTitle,
+      auto_name: !customName,
+      target_role: role || null,
       template: "ats",
       data: emptyResume({ name: profile?.full_name ?? null, email: profile?.email ?? null, role }),
     });
+    setCreateDialogOpen(false);
   };
   return (
     <>
@@ -214,6 +228,18 @@ function ResumeList() {
           </button>
         }
       />
+
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>New resume</DialogTitle></DialogHeader>
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); confirmCreateResume(); }}>
+            <label className="block text-xs font-medium">Resume name<input required maxLength={200} value={newTitle} onChange={(event) => { setNewTitle(event.target.value); setCustomName(true); }} className={cn(inputCls, "mt-1.5")} autoFocus /></label>
+            <label className="block text-xs font-medium">Target role<select value={newRole} onChange={(event) => { setNewRole(event.target.value); if (!customName) setNewTitle(event.target.value ? `${event.target.value} Resume` : "My Resume"); }} className={cn(inputCls, "mt-1.5")}><option value="">General resume</option>{[...new Set([profile?.target_role, ...jobs.map((job) => job.title)].filter((role): role is string => Boolean(role)))].map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
+            <p className="text-xs text-muted-foreground">{customName ? "Custom document name" : "CareerOS will add a number if this name already exists."}</p>
+            <div className="flex justify-end gap-2"><button type="button" className={btn} onClick={() => setCreateDialogOpen(false)}>Cancel</button><button type="submit" className={btnPrimary} disabled={create.isPending || !newTitle.trim() || newTitle.trim().length > 200}>{create.isPending ? "Creating…" : "Create resume"}</button></div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <section
         id="my-resumes"
@@ -606,11 +632,12 @@ function ResumeList() {
 function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [title, setTitle] = useState("");
-  const [role, setRole] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
     if (r) {
       setTitle(r.title);
-      setRole(r.target_role ?? "");
+      setError("");
     }
   }, [r]);
   return (
@@ -623,14 +650,18 @@ function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => v
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!r || !title.trim()) return;
+            if (!r || !title.trim() || title.trim().length > 200 || saving) return;
+            setSaving(true);
+            setError("");
             try {
-              await saveResume(r.id, { title: title.trim(), target_role: role.trim() || null });
+              await saveResume(r.id, { title: title.trim() });
               qc.invalidateQueries({ queryKey: ["resumes"] });
               toast.success("Renamed");
               onClose();
             } catch {
-              toast.error("Couldn't rename. Try again.");
+              setError("Couldn't rename this resume. Check the name and try again.");
+            } finally {
+              setSaving(false);
             }
           }}
         >
@@ -640,23 +671,17 @@ function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => v
               className={cn(inputCls, "mt-1.5")}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              required
+              maxLength={200}
               autoFocus
             />
           </label>
-          <label className="block text-xs font-medium">
-            Target role
-            <input
-              className={cn(inputCls, "mt-1.5")}
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              placeholder="Backend Developer"
-            />
-          </label>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className={btn}>
               Cancel
             </button>
-            <button className={btnPrimary}>Save</button>
+            <button className={btnPrimary} disabled={saving || !title.trim() || title.trim().length > 200}>{saving ? "Saving…" : "Save changes"}</button>
           </div>
         </form>
       </DialogContent>
