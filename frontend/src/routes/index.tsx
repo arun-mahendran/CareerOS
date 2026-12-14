@@ -8,6 +8,7 @@ import {
   Building2,
   CalendarDays,
   Compass,
+  Check,
   Crown,
   FileText,
   KanbanSquare,
@@ -23,7 +24,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/brand";
-import { auth } from "@/services/backend";
+import { LandingFooter } from "@/components/landing-footer";
+import { auth, subscription, USE_API, type SubscriptionPlan } from "@/services/backend";
 import { cn } from "@/lib/utils";
 import bannerUrl from "@/assets/careeros-banner.png";
 import ctaCareerTeamUrl from "@/assets/cta-career-team.png";
@@ -53,6 +55,7 @@ const NAV = [
   { href: "#preview", label: "Workspace" },
   { href: "#how", label: "How it works" },
   { href: "#features", label: "Features" },
+  { href: "#pricing", label: "Pricing" },
 ];
 
 const STEPS = [
@@ -80,11 +83,22 @@ const PRINCIPLES = [
 
 function Landing() {
   const [signedIn, setSignedIn] = useState(false);
+  const [plans, setPlans] = useState<SubscriptionPlan[] | null>(null);
+  const [plansUnavailable, setPlansUnavailable] = useState(false);
   useEffect(() => {
     auth.hasSession().then(setSignedIn).catch(() => setSignedIn(false));
   }, []);
+  useEffect(() => {
+    if (!USE_API) {
+      setPlansUnavailable(true);
+      return;
+    }
+    subscription.plans().then(({ plans: availablePlans }) => setPlans(availablePlans)).catch(() => setPlansUnavailable(true));
+  }, []);
   const cta = signedIn ? "/dashboard" : "/auth";
   const ctaLabel = signedIn ? "Open workspace" : "Get started";
+  const freePlan = plans?.find((plan) => plan.id === "FREE");
+  const premiumPlan = plans?.find((plan) => plan.id === "PREMIUM");
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
@@ -183,6 +197,53 @@ function Landing() {
           </p>
         </section>
 
+        <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y bg-surface">
+          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
+            <div className="mx-auto max-w-2xl text-center">
+              <p className="eyebrow">Pricing &amp; Plans</p>
+              <h2 id="pricing-title" className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+                Invest in your next career move.
+              </h2>
+              <p className="mx-auto mt-4 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground">
+                Start for free and unlock powerful career tools with CareerOS Premium.
+              </p>
+            </div>
+
+            {plans ? (
+              <div className="mx-auto mt-10 grid max-w-[960px] items-stretch gap-5 md:grid-cols-2">
+                <PricingCard
+                  title={freePlan?.name ?? "Free"}
+                  description="Everything you need to get your career workspace started."
+                  price="₹0"
+                  features={freePlan?.features ?? []}
+                  actionLabel="Get started for free"
+                  actionTo={cta}
+                />
+                {premiumPlan && (
+                  <PricingCard
+                    premium
+                    title="CareerOS Premium"
+                    description="More depth and flexibility for every step of your next career move."
+                    price={new Intl.NumberFormat("en-IN", { style: "currency", currency: premiumPlan.currency, maximumFractionDigits: 0 }).format(premiumPlan.price_paise / 100)}
+                    {...(premiumPlan.billing_interval === "month"
+                      ? { interval: "one-time payment · one month of access · no automatic renewal" }
+                      : {})}
+                    features={premiumPlan.features}
+                    actionLabel="Explore Premium"
+                    actionTo="/premium"
+                  />
+                )}
+              </div>
+            ) : (
+              <p role="status" className="mx-auto mt-8 max-w-xl text-center text-sm text-muted-foreground">
+                {plansUnavailable
+                  ? "Plan details are unavailable in this workspace right now. You can still explore CareerOS Premium."
+                  : "Loading current plan details…"}
+              </p>
+            )}
+          </div>
+        </section>
+
         <section aria-labelledby="principles-title" className="border-t bg-surface">
           <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-6 lg:grid-cols-[1fr_2fr]">
             <div>
@@ -226,13 +287,72 @@ function Landing() {
         </section>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <Logo />
-          <span className="text-xs">© 2026 CareerOS</span>
-        </div>
-      </footer>
+      <LandingFooter />
     </div>
+  );
+}
+
+function PricingCard({
+  title,
+  description,
+  price,
+  interval,
+  features,
+  actionLabel,
+  actionTo,
+  premium = false,
+}: {
+  title: string;
+  description: string;
+  price: string;
+  interval?: string;
+  features: string[];
+  actionLabel: string;
+  actionTo: "/auth" | "/dashboard" | "/premium";
+  premium?: boolean;
+}) {
+  return (
+    <article className={cn(
+      "flex h-full flex-col rounded-2xl border bg-card p-6 shadow-soft sm:p-8",
+      premium && "border-primary/70 shadow-float",
+    )}>
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <h3 className="text-lg font-semibold">{title}</h3>
+        {premium && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+            <Crown className="size-3.5" aria-hidden /> Premium
+          </span>
+        )}
+      </div>
+      <p className="mt-3 min-h-10 text-sm leading-relaxed text-muted-foreground">{description}</p>
+      <div className="mt-6 min-h-[76px]">
+        <p className="font-display text-4xl font-bold tracking-tight sm:text-5xl">{price}</p>
+        {interval ? (
+          <p className="mt-2 text-xs text-muted-foreground">{interval}</p>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">Free forever</p>
+        )}
+      </div>
+      <ul className="mt-5 flex-1 space-y-3 border-t pt-5 text-sm">
+        {features.map((feature) => (
+          <li key={feature} className="flex items-start gap-2.5 leading-relaxed">
+            <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <span>{feature}</span>
+          </li>
+        ))}
+      </ul>
+      <Link
+        to={actionTo}
+        className={cn(
+          "mt-7 inline-flex h-11 w-full items-center justify-center rounded-lg px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+          premium
+            ? "bg-primary text-primary-foreground shadow-soft hover:opacity-90"
+            : "border bg-background hover:bg-secondary",
+        )}
+      >
+        {actionLabel}
+      </Link>
+    </article>
   );
 }
 

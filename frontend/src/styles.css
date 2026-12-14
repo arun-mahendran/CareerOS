@@ -428,3 +428,29 @@
   .auth-submit { margin-top: 2px !important; height: 40px; }
   .journey-art { display: none; }
 }
+
+/* Keep the footer's four sections in one layout, independent of utility spans. */
+.careeros-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  width: 100%;
+  align-items: start;
+}
+
+.careeros-footer-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .careeros-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .careeros-footer-grid {
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    column-gap: 40px;
+  }
+}
