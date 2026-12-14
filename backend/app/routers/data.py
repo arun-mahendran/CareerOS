@@ -32,7 +32,7 @@ router = APIRouter(prefix="/data", tags=["Workspace data"])
 def _normalized_resume_title(value: Any) -> str:
     if not isinstance(value, str):
         raise HTTPException(422, "Resume name is required")
-    title = " ".join(value.split())
+    title = value.strip()
     if not title or len(title) > 200:
         raise HTTPException(422, "Resume name must be between 1 and 200 characters")
     return title
@@ -40,11 +40,10 @@ def _normalized_resume_title(value: Any) -> str:
 
 def _next_resume_title(db: DB, user_id: str, role: str | None) -> str:
     base = f"{role.strip()} Resume" if role and role.strip() else "My Resume"
-    titles = set(db.scalars(select(ResumeDocument.title).where(ResumeDocument.user_id == user_id)))
-    if base not in titles:
+    if not _duplicate_resume_name(db, user_id, base):
         return base
     suffix = 2
-    while f"{base} ({suffix})" in titles:
+    while _duplicate_resume_name(db, user_id, f"{base} ({suffix})"):
         suffix += 1
     return f"{base} ({suffix})"
 
@@ -53,6 +52,42 @@ def _lock_resume_names(db: DB, user_id: str) -> None:
     # Transaction-scoped, per-user lock: concurrent creates serialize without a schema change.
     if db.bind and db.bind.dialect.name == "postgresql":
         db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(user_id, 72419))))
+
+
+def _resume_family_id(resume: ResumeDocument) -> str:
+    studio = (resume.data or {}).get("studio")
+    return str(studio.get("sourceResumeId") or resume.id) if isinstance(studio, dict) else str(resume.id)
+
+
+def _duplicate_resume_name(
+    db: DB,
+    user_id: str,
+    title: str,
+    *,
+    exclude: ResumeDocument | None = None,
+    family_id: str | None = None,
+) -> bool:
+    family_id = family_id or (_resume_family_id(exclude) if exclude else None)
+    rows = db.scalars(select(ResumeDocument).where(
+        ResumeDocument.user_id == user_id,
+        func.lower(func.trim(ResumeDocument.title)) == title.lower(),
+    ))
+    return any(family_id is None or _resume_family_id(row) != family_id for row in rows)
+
+
+def _created_resume_family(db: DB, user_id: str, values: dict) -> str | None:
+    studio = (values.get("data") or {}).get("studio")
+    source_id = studio.get("sourceResumeId") if isinstance(studio, dict) else None
+    if not source_id:
+        return None
+    source = db.scalar(select(ResumeDocument).where(
+        ResumeDocument.id == source_id,
+        ResumeDocument.user_id == user_id,
+    ))
+    if source is None:
+        raise HTTPException(404, "Source resume not found")
+    return _resume_family_id(source)
+
 
 # resource -> (model, writable columns, conflict key columns for upsert)
 RESOURCES: dict[str, tuple[Any, set[str], list[str]]] = {
@@ -192,13 +227,17 @@ def list_rows(name: str, request: Request, user: CurrentUser, db: DB):
 def create_rows(name: str, user: CurrentUser, db: DB, body: dict = Body(...)):
     model, writable, _ = _resource(name)
     created = []
-    if name == "resumes" and any(raw.get("auto_name") for raw in body.get("rows", [])[:200]):
+    if name == "resumes":
         _lock_resume_names(db, user.id)
     for raw in body.get("rows", [])[:200]:
         values = dict(raw)
         auto_name = name == "resumes" and values.pop("auto_name", False) is True
         if name == "resumes":
-            values["title"] = _next_resume_title(db, user.id, values.get("target_role")) if auto_name else _normalized_resume_title(values.get("title"))
+            title = _next_resume_title(db, user.id, values.get("target_role")) if auto_name else _normalized_resume_title(values.get("title"))
+            family_id = _created_resume_family(db, user.id, values)
+            if _duplicate_resume_name(db, user.id, title, family_id=family_id):
+                raise HTTPException(409, "A resume with this name already exists. Please choose a different name.")
+            values["title"] = title
         obj = model(**_clean(name, values, model, writable), user_id=user.id)
         db.add(obj)
         created.append(obj)
@@ -243,7 +282,13 @@ def update_rows(name: str, request: Request, user: CurrentUser, db: DB, body: di
     values = _clean(name, body, model, writable)
     if name == "resumes" and "title" in values:
         values["title"] = _normalized_resume_title(values["title"])
+        _lock_resume_names(db, user.id)
     rows = list(db.scalars(select(model).where(model.user_id == user.id, *conds)))
+    if name == "resumes" and "title" in values:
+        if not rows:
+            raise HTTPException(404, "Resume not found")
+        if _duplicate_resume_name(db, user.id, values["title"], exclude=rows[0]):
+            raise HTTPException(409, "A resume with this name already exists. Please choose a different name.")
     for r in rows:
         for k, v in values.items():
             setattr(r, k, v)

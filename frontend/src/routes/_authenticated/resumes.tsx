@@ -107,6 +107,31 @@ const btn =
   "inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50";
 const btnPrimary =
   "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50";
+const duplicateResumeNameMessage =
+  "A resume with this name already exists. Please choose a different name.";
+const EMPTY_RESUMES: ResumeRecord[] = [];
+
+function sameResumeFamily(resume: ResumeRecord, current: ResumeRecord | null) {
+  const source = (item: ResumeRecord | null) => item?.data?.studio?.sourceResumeId ?? item?.id;
+  return current !== null && source(resume) === source(current);
+}
+
+function nextAvailableResumeTitle(
+  title: string,
+  resumes: ResumeRecord[],
+  current: ResumeRecord | null = null,
+) {
+  const base = title.trim().replace(/\s+/g, " ");
+  const occupied = (candidate: string) =>
+    resumes.some(
+      (resume) =>
+        resume.title.trim().toLocaleLowerCase() === candidate.toLocaleLowerCase() &&
+        !sameResumeFamily(resume, current),
+    );
+  let suffix = 2;
+  while (occupied(`${base} (${suffix})`)) suffix++;
+  return `${base} (${suffix})`;
+}
 
 function ResumesPage() {
   const { id } = Route.useSearch();
@@ -124,7 +149,7 @@ function ResumeList() {
   const list = useQuery(resumesQuery);
   const catalog = useQuery(jobCatalogQuery);
   const jobs = catalog.data?.jobs ?? [];
-  const resumes = list.data ?? [];
+  const resumes = list.data ?? EMPTY_RESUMES;
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [versionFilter, setVersionFilter] = useState("all");
@@ -140,8 +165,21 @@ function ResumeList() {
   const [deleting, setDeleting] = useState<ResumeRecord | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [newTitleError, setNewTitleError] = useState("");
   const [newRole, setNewRole] = useState(profile?.target_role ?? "");
   const [customName, setCustomName] = useState(false);
+  const normalizedNewTitle = newTitle.trim().toLocaleLowerCase();
+  const duplicateNewTitle = Boolean(
+    customName &&
+    normalizedNewTitle &&
+    (newTitleError === duplicateResumeNameMessage ||
+      resumes.some(
+        (resume) =>
+          resume.title.trim().toLocaleLowerCase() === normalizedNewTitle &&
+          !sameResumeFamily(resume, null),
+      )),
+  );
+  const suggestedNewTitle = duplicateNewTitle ? nextAvailableResumeTitle(newTitle, resumes) : "";
   const open = (id: string) => navigate({ to: "/resumes", search: { id } });
   const openOptimizer = (id: string) =>
     navigate({ to: "/resumes/optimizer/$resumeId", params: { resumeId: id } });
@@ -188,20 +226,28 @@ function ResumeList() {
     mutationFn: (r: Parameters<typeof createResume>[0]) => createResume(r),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["resumes"] });
+      setCreateDialogOpen(false);
       open(r.id);
     },
-    onError: () => toast.error("Couldn't create the resume. Try again."),
+    onError: (error) => {
+      if (error instanceof Error && error.message === duplicateResumeNameMessage) {
+        setNewTitleError(error.message);
+      } else {
+        toast.error("Couldn't create the resume. Try again.");
+      }
+    },
   });
   const newResume = () => {
     const role = profile?.target_role ?? "";
     setNewRole(role);
     setNewTitle(role ? `${role} Resume` : "My Resume");
+    setNewTitleError("");
     setCustomName(false);
     setCreateDialogOpen(true);
   };
   const confirmCreateResume = () => {
     const role = newRole.trim();
-    if (!newTitle.trim() || newTitle.trim().length > 200) return;
+    if (!newTitle.trim() || newTitle.trim().length > 200 || duplicateNewTitle) return;
     create.mutate({
       title: newTitle,
       auto_name: !customName,
@@ -209,7 +255,6 @@ function ResumeList() {
       template: "ats",
       data: emptyResume({ name: profile?.full_name ?? null, email: profile?.email ?? null, role }),
     });
-    setCreateDialogOpen(false);
   };
   return (
     <>
@@ -231,12 +276,94 @@ function ResumeList() {
 
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>New resume</DialogTitle></DialogHeader>
-          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); confirmCreateResume(); }}>
-            <label className="block text-xs font-medium">Resume name<input required maxLength={200} value={newTitle} onChange={(event) => { setNewTitle(event.target.value); setCustomName(true); }} className={cn(inputCls, "mt-1.5")} autoFocus /></label>
-            <label className="block text-xs font-medium">Target role<select value={newRole} onChange={(event) => { setNewRole(event.target.value); if (!customName) setNewTitle(event.target.value ? `${event.target.value} Resume` : "My Resume"); }} className={cn(inputCls, "mt-1.5")}><option value="">General resume</option>{[...new Set([profile?.target_role, ...jobs.map((job) => job.title)].filter((role): role is string => Boolean(role)))].map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
-            <p className="text-xs text-muted-foreground">{customName ? "Custom document name" : "CareerOS will add a number if this name already exists."}</p>
-            <div className="flex justify-end gap-2"><button type="button" className={btn} onClick={() => setCreateDialogOpen(false)}>Cancel</button><button type="submit" className={btnPrimary} disabled={create.isPending || !newTitle.trim() || newTitle.trim().length > 200}>{create.isPending ? "Creating…" : "Create resume"}</button></div>
+          <DialogHeader>
+            <DialogTitle>New resume</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              confirmCreateResume();
+            }}
+          >
+            <div>
+              <label className="block text-xs font-medium">
+                Resume name
+                <input
+                  required
+                  maxLength={200}
+                  value={newTitle}
+                  aria-invalid={duplicateNewTitle}
+                  onChange={(event) => {
+                    setNewTitle(event.target.value);
+                    setNewTitleError("");
+                    setCustomName(true);
+                  }}
+                  className={cn(inputCls, "mt-1.5")}
+                  autoFocus
+                />
+              </label>
+              {(duplicateNewTitle || newTitleError) && (
+                <p role="alert" className="mt-1.5 text-xs text-destructive">
+                  {duplicateResumeNameMessage}{" "}
+                  {suggestedNewTitle && (
+                    <button
+                      type="button"
+                      className="font-medium underline"
+                      onClick={() => {
+                        setNewTitle(suggestedNewTitle);
+                        setNewTitleError("");
+                        setCustomName(true);
+                      }}
+                    >
+                      {suggestedNewTitle}
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
+            <label className="block text-xs font-medium">
+              Target role
+              <select
+                value={newRole}
+                onChange={(event) => {
+                  setNewRole(event.target.value);
+                  if (!customName)
+                    setNewTitle(event.target.value ? `${event.target.value} Resume` : "My Resume");
+                }}
+                className={cn(inputCls, "mt-1.5")}
+              >
+                <option value="">General resume</option>
+                {[
+                  ...new Set(
+                    [profile?.target_role, ...jobs.map((job) => job.title)].filter(
+                      (role): role is string => Boolean(role),
+                    ),
+                  ),
+                ].map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" className={btn} onClick={() => setCreateDialogOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={btnPrimary}
+                disabled={
+                  create.isPending ||
+                  !newTitle.trim() ||
+                  newTitle.trim().length > 200 ||
+                  duplicateNewTitle
+                }
+              >
+                {create.isPending ? "Creating…" : "Create resume"}
+              </button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
@@ -596,7 +723,7 @@ function ResumeList() {
         )}
       </section>
 
-      <RenameDialog r={renaming} onClose={() => setRenaming(null)} />
+      <RenameDialog r={renaming} resumes={resumes} onClose={() => setRenaming(null)} />
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -629,11 +756,28 @@ function ResumeList() {
   );
 }
 
-function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => void }) {
+function RenameDialog({
+  r,
+  resumes,
+  onClose,
+}: {
+  r: ResumeRecord | null;
+  resumes: ResumeRecord[];
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const normalizedTitle = title.trim().toLocaleLowerCase();
+  const duplicateTitle = Boolean(
+    (r && normalizedTitle && error === duplicateResumeNameMessage) ||
+    resumes.some(
+      (resume) =>
+        resume.title.trim().toLocaleLowerCase() === normalizedTitle && !sameResumeFamily(resume, r),
+    ),
+  );
+  const suggestedTitle = duplicateTitle ? nextAvailableResumeTitle(title, resumes, r) : "";
   useEffect(() => {
     if (r) {
       setTitle(r.title);
@@ -650,7 +794,8 @@ function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => v
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!r || !title.trim() || title.trim().length > 200 || saving) return;
+            if (!r || !title.trim() || title.trim().length > 200 || duplicateTitle || saving)
+              return;
             setSaving(true);
             setError("");
             try {
@@ -658,8 +803,12 @@ function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => v
               qc.invalidateQueries({ queryKey: ["resumes"] });
               toast.success("Renamed");
               onClose();
-            } catch {
-              setError("Couldn't rename this resume. Check the name and try again.");
+            } catch (renameError) {
+              setError(
+                renameError instanceof Error
+                  ? renameError.message
+                  : "Couldn't rename this resume. Check the name and try again.",
+              );
             } finally {
               setSaving(false);
             }
@@ -670,18 +819,46 @@ function RenameDialog({ r, onClose }: { r: ResumeRecord | null; onClose: () => v
             <input
               className={cn(inputCls, "mt-1.5")}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              aria-invalid={duplicateTitle}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setError("");
+              }}
               required
               maxLength={200}
               autoFocus
             />
           </label>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {duplicateTitle && (
+            <p role="alert" className="text-xs text-destructive">
+              {duplicateResumeNameMessage}{" "}
+              <button
+                type="button"
+                className="font-medium underline"
+                onClick={() => {
+                  setTitle(suggestedTitle);
+                  setError("");
+                }}
+              >
+                {suggestedTitle}
+              </button>
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className={btn}>
               Cancel
             </button>
-            <button className={btnPrimary} disabled={saving || !title.trim() || title.trim().length > 200}>{saving ? "Saving…" : "Save changes"}</button>
+            <button
+              className={btnPrimary}
+              disabled={saving || !title.trim() || title.trim().length > 200 || duplicateTitle}
+            >
+              {saving ? "Saving…" : "Save changes"}
+            </button>
           </div>
         </form>
       </DialogContent>
@@ -1000,7 +1177,8 @@ function DesignStep({
   const toggleEx = (id: string) =>
     set((d) => {
       const s = new Set(d.exclude ?? []);
-      s.has(id) ? s.delete(id) : s.add(id);
+      if (s.has(id)) s.delete(id);
+      else s.add(id);
       return { ...d, exclude: [...s] };
     });
 
