@@ -22,8 +22,8 @@ export function LandingFooter() {
           <section className="careeros-footer-brand" aria-label="About CareerOS">
             <Logo />
             <p className="mt-5 font-display text-2xl font-bold leading-tight tracking-tight sm:text-[1.75rem]">
-              <span className="block whitespace-nowrap">Your next opportunity.</span>
-              <span className="block whitespace-nowrap text-gradient">Your next milestone.</span>
+              <span className="block whitespace-nowrap">A smarter way to</span>
+              <span className="block whitespace-nowrap text-gradient">shape your career.</span>
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
               Your AI-powered career workspace to discover opportunities, build skills and move

@@ -192,9 +192,26 @@ function Landing() {
               </div>
             ))}
           </div>
-          <p className="mt-5 text-sm text-muted-foreground">
-            Also included: company following with notifications, a learning hub, a calendar for deadlines and interviews, and progress analytics.
-          </p>
+        </section>
+
+        <section aria-labelledby="principles-title" className="border-t bg-surface">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-6 lg:grid-cols-[1fr_2fr]">
+            <div>
+              <p className="eyebrow">Our approach</p>
+              <h2 id="principles-title" className="mt-3 text-balance text-2xl font-bold tracking-tight sm:text-3xl">
+                Clear about what it does.
+              </h2>
+            </div>
+            <ul className="grid gap-6 sm:grid-cols-3">
+              {PRINCIPLES.map((p) => (
+                <li key={p.t}>
+                  <p.icon className="size-5 text-primary" aria-hidden />
+                  <h3 className="mt-4 text-sm font-semibold">{p.t}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.d}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y bg-surface">
@@ -241,26 +258,6 @@ function Landing() {
                   : "Loading current plan details…"}
               </p>
             )}
-          </div>
-        </section>
-
-        <section aria-labelledby="principles-title" className="border-t bg-surface">
-          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-6 lg:grid-cols-[1fr_2fr]">
-            <div>
-              <p className="eyebrow">Our approach</p>
-              <h2 id="principles-title" className="mt-3 text-balance text-2xl font-bold tracking-tight sm:text-3xl">
-                Clear about what it does.
-              </h2>
-            </div>
-            <ul className="grid gap-6 sm:grid-cols-3">
-              {PRINCIPLES.map((p) => (
-                <li key={p.t}>
-                  <p.icon className="size-5 text-primary" aria-hidden />
-                  <h3 className="mt-4 text-sm font-semibold">{p.t}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.d}</p>
-                </li>
-              ))}
-            </ul>
           </div>
         </section>
 
