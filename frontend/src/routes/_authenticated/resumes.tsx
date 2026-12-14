@@ -215,7 +215,11 @@ function ResumeList() {
         }
       />
 
-      <section id="my-resumes" aria-labelledby="my-resumes-heading" className="scroll-mt-24">
+      <section
+        id="my-resumes"
+        aria-labelledby="my-resumes-heading"
+        className="@container/resumes scroll-mt-24"
+      >
         <style>{RESUME_CSS}</style>
         <div className="mb-4 flex items-end justify-between gap-3">
           <h2 id="my-resumes-heading" className="sr-only">
@@ -372,7 +376,7 @@ function ResumeList() {
               <div
                 className={
                   view === "grid"
-                    ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),320px))] items-stretch justify-start gap-4"
+                    ? "grid min-w-0 grid-cols-1 items-stretch gap-3 @min-[560px]/resumes:grid-cols-2 @min-[850px]/resumes:grid-cols-3 @min-[1180px]/resumes:grid-cols-4"
                     : "space-y-2"
                 }
               >
@@ -394,13 +398,18 @@ function ResumeList() {
                           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                           aria-label={`Edit ${r.title}`}
                         >
-                          <ResumeThumbnail data={data} template={r.template} title={r.title} />
+                          <ResumeThumbnail
+                            data={data}
+                            template={r.template}
+                            title={r.title}
+                            compact
+                          />
                         </button>
                       )}
                       <div
                         className={cn(
                           "flex min-w-0 flex-1 flex-col",
-                          view === "grid" ? "gap-2.5 p-3.5" : "gap-2 sm:flex-row sm:items-center",
+                          view === "grid" ? "gap-2 p-3" : "gap-2 sm:flex-row sm:items-center",
                         )}
                       >
                         <div
@@ -423,14 +432,16 @@ function ResumeList() {
                                 ? `${job.company} · ${job.title}`
                                 : r.target_role || "General resume"}
                             </p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              Updated{" "}
-                              {new Date(r.updated_at).toLocaleDateString("en", {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </p>
+                            {view === "list" && (
+                              <p className="mt-1 text-sm text-muted-foreground">
+                                Updated{" "}
+                                {new Date(r.updated_at).toLocaleDateString("en", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </p>
+                            )}
                           </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger
@@ -487,7 +498,11 @@ function ResumeList() {
                             className="rounded-md border bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
                             title="CareerOS structural rubric, not an employer ATS score"
                           >
-                            Structural completeness · not analyzed
+                            {view === "list"
+                              ? "Structural completeness · not analyzed"
+                              : data.studio?.changes?.length
+                                ? `Structural completeness · ${score}%`
+                                : "Not analyzed"}
                           </span>
                           {version ? (
                             <span className="rounded-md border border-primary/20 bg-primary/5 px-2 py-1 text-xs font-medium text-primary">
@@ -504,14 +519,16 @@ function ResumeList() {
                             </span>
                           )}
                         </div>
-                        <div className="mt-auto text-xs text-muted-foreground">
-                          Updated{" "}
-                          {new Date(r.updated_at).toLocaleDateString("en", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </div>
+                        {view === "grid" && (
+                          <div className="mt-auto text-xs text-muted-foreground">
+                            Updated{" "}
+                            {new Date(r.updated_at).toLocaleDateString("en", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </div>
+                        )}
                         <div
                           className={cn(
                             "mt-auto flex items-center gap-2 border-t pt-2.5",

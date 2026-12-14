@@ -9,14 +9,16 @@ export function ResumeThumbnail({
   data,
   template,
   title,
+  compact = false,
 }: {
   data: ResumeData;
   template: TemplateId;
   title: string;
+  compact?: boolean;
 }) {
   return (
     <div
-      className="relative h-40 overflow-hidden border-b bg-muted/40"
+      className={`relative ${compact ? "h-36" : "h-40"} overflow-hidden border-b bg-muted/40`}
       aria-label={`Preview of ${title}`}
     >
       <div
