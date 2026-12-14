@@ -266,7 +266,7 @@ function Landing() {
             <div className="grid md:grid-cols-2">
               <div className="relative z-10 flex min-h-[280px] flex-col items-start justify-center px-6 py-6 sm:px-10 lg:px-14">
                 <h2 className="max-w-xl text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl lg:text-4xl">
-                  Set your goal and see your <span className="text-amber-300">next step.</span>
+                  Turn your career goals into actionable plans.
                 </h2>
                 <p className="mt-4 max-w-md text-xs leading-relaxed text-slate-300 sm:text-sm">
                   Create an account, choose a target role and start organizing your search.
