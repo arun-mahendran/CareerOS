@@ -132,7 +132,7 @@ function Landing() {
             Organize your job search and <span className="text-gradient">grow with a clear plan.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground animate-rise [animation-delay:160ms]">
-            CareerOS brings opportunities, skill gaps, learning roadmaps, resumes, interview practice and application tracking into one workspace — so you always know your next step.
+            Discover job opportunities, identify skill gaps, optimize your resume, build personalized learning roadmaps, prepare for interviews and track your applications — all in one intelligent career workspace.
           </p>
           <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center animate-rise [animation-delay:240ms]">
             <Link to={cta} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
