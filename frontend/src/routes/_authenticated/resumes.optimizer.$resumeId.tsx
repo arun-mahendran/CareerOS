@@ -311,7 +311,7 @@ function ResumeOptimizerPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1 basis-64">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold tracking-tight">Resume Analysis</h1>
+                <h1 className="text-2xl font-bold md:text-3xl">Resume Analysis</h1>
                 {subscriptionQuery.data?.plan === "PREMIUM" && (
                   <button
                     className="rounded-full border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -715,7 +715,7 @@ function ResumeOptimizerPage() {
               mobileWorkspace !== "preview" && "hidden",
             )}
           >
-            <div className="flex h-[calc(100dvh-8rem)] min-h-[360px] max-h-[1000px] flex-col overflow-hidden rounded-xl border bg-card">
+            <div className="flex h-[calc(100dvh-7rem)] min-h-[360px] max-h-[1000px] flex-col overflow-hidden rounded-xl border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-3">
                 <h2 className="text-sm font-semibold">Resume Preview</h2>
                 <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -1052,7 +1052,7 @@ export function AnalysisDashboard({
               {analysis.suggestions.map((suggestion, index) => (
                 <article
                   key={`${suggestion.section}-${index}`}
-                  className="rounded-xl border bg-card p-4 shadow-soft"
+                  className="flex min-h-24 flex-col justify-center rounded-xl border bg-card px-4 py-3 shadow-soft"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -1255,14 +1255,14 @@ function AnalysisTabs({
       </label>
       <TabsList
         aria-label="Resume analysis sections"
-        className="hidden h-auto w-full grid-cols-3 gap-1 rounded-lg bg-muted/60 p-1 @min-[460px]/analysis:grid"
+        className="hidden h-auto w-full grid-cols-3 gap-1 rounded-lg border bg-muted/40 p-1 @min-[460px]/analysis:grid"
       >
         {analysisTabs.map(([value, label]) => (
           <TabsTrigger
             key={value}
             value={value}
             disabled={!available && value !== "overview" && value !== "history"}
-            className="min-w-0 px-1.5 py-2 text-xs"
+            className="min-w-0 px-1.5 py-2 text-xs data-[state=active]:border data-[state=active]:border-primary/25 data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-sm"
           >
             {label}
           </TabsTrigger>
@@ -1278,7 +1278,7 @@ function AnalysisTabs({
 
 function MetricCard({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <article className="rounded-xl border bg-card p-4 shadow-soft">
+    <article className="flex min-h-24 flex-col justify-center rounded-xl border bg-card px-4 py-3 shadow-soft">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">{detail}</p>
