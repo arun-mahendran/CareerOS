@@ -27,16 +27,24 @@ const backend = "Backend Engineer";
 let savedRole: string;
 let accountOnboarded: boolean;
 let onboardingFails: boolean;
+let maintenanceOnProtectedRequests: boolean;
+let unrelatedServiceFailure: boolean;
+let currentRole: "CANDIDATE" | "ADMIN";
 let client: QueryClient;
 const calls: string[] = [];
 const patch = vi.fn<(role: string) => Promise<Response>>();
 const createResume = vi.fn();
+let maintenanceStatusResponse: () => Promise<Response>;
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   savedRole = frontend;
   accountOnboarded = true;
   onboardingFails = false;
+  maintenanceOnProtectedRequests = false;
+  unrelatedServiceFailure = false;
+  currentRole = "CANDIDATE";
+  maintenanceStatusResponse = async () => Response.json({ enabled: false, message: null, estimated_return_at: null, support_email: null });
   calls.length = 0;
   createResume.mockClear();
   auth.invalidate();
@@ -77,14 +85,26 @@ beforeEach(() => {
         id: "candidate",
         email: "test@example.test",
         full_name: "Test",
-        role: "CANDIDATE",
+        role: currentRole,
         avatar_url: null,
         target_role: savedRole,
         onboarded: accountOnboarded,
       });
-    if (path === "/system/maintenance") return Response.json({ enabled: false });
+    if (path === "/system/maintenance") return maintenanceStatusResponse();
+    if (path === "/auth/login" && init.method === "POST") return Response.json({ access_token: "signed-in", refresh_token: "refresh-token" });
     if (path === "/subscription/status") return Response.json({ plan: "FREE" });
     if (path === "/notifications/unread-count") return Response.json({ count: 0 });
+    if (path === "/opportunities" && maintenanceOnProtectedRequests) return Response.json({
+      error: {
+        status: 503,
+        message: "Maintenance active",
+        code: "MAINTENANCE_MODE",
+        details: { enabled: true, message: "Scheduled maintenance", estimated_return_at: null, support_email: null },
+      },
+    }, { status: 503 });
+    if (path === "/opportunities" && unrelatedServiceFailure) return Response.json({
+      error: { status: 503, message: "Temporary service failure", code: "SERVICE_UNAVAILABLE" },
+    }, { status: 503 });
     if (path === "/opportunities") return Response.json({ items: [], total: 0, page_size: 100 });
     if (path === "/data/user_skills") return Response.json([{ skill: "React", level: 3 }]);
     return Response.json([]);
@@ -100,15 +120,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function dashboard() {
+function page(path = "/dashboard") {
   // jsdom already provides the document. Keep the real route guards and providers.
   Object.assign(routeTree.options, { shellComponent: Fragment });
   const router = createRouter({
     routeTree,
     context: { queryClient: client },
-    history: createMemoryHistory({ initialEntries: ["/dashboard"] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   });
   return { ...render(<RouterProvider router={router} />), router };
+}
+
+function dashboard() {
+  return page("/dashboard");
+}
+
+function authPage(path = "/auth") {
+  tokens.clear();
+  auth.invalidate();
+  return page(path);
 }
 
 function onboardingPage() {
@@ -144,6 +174,75 @@ it("keeps new candidates on onboarding when the role save fails", async () => {
   expect(router.state.location.pathname).toBe("/onboarding");
   expect(savedRole).toBe(frontend);
   expect(accountOnboarded).toBe(false);
+});
+
+it("does not check maintenance on landing, authenticated refresh, or authenticated navigation", async () => {
+  const view = page("/");
+  await screen.findByRole("link", { name: /sign in/i });
+  expect(calls.some((call) => call.includes("/system/maintenance"))).toBe(false);
+
+  cleanup();
+  client.clear();
+  calls.length = 0;
+  const authenticated = dashboard();
+  expect(await screen.findByText(/build the right skills/)).toBeVisible();
+  await act(() => authenticated.router.navigate({ to: "/jobs" }));
+  expect(calls.filter((call) => call.includes("/system/maintenance"))).toHaveLength(0);
+  expect(screen.queryByText(/Checking CareerOS status/)).not.toBeInTheDocument();
+  view.unmount();
+});
+
+it("checks maintenance on login and registration before allowing auth requests", async () => {
+  const view = authPage();
+  await screen.findByRole("heading", { name: "Sign in to CareerOS" });
+  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+  expect(await screen.findByRole("heading", { name: "Create your workspace" })).toBeVisible();
+  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(1);
+  view.unmount();
+});
+
+it("keeps the login form available when pre-auth maintenance status is enabled", async () => {
+  maintenanceStatusResponse = async () => Response.json({ enabled: true, message: "Scheduled maintenance", estimated_return_at: null, support_email: null });
+  authPage();
+  expect(await screen.findByRole("heading", { name: "Sign in to CareerOS" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "CareerOS is temporarily unavailable" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Email address")).toBeVisible();
+  expect(screen.getByLabelText("Password")).toBeVisible();
+});
+
+it("does not request maintenance status on successful authentication or authenticated navigation", async () => {
+  authPage();
+  await screen.findByRole("heading", { name: "Sign in to CareerOS" });
+  const statusCallsBeforeLogin = calls.filter((call) => call === "GET /system/maintenance").length;
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "test@example.test" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+  expect(await screen.findByText(/build the right skills/)).toBeVisible();
+  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(statusCallsBeforeLogin);
+});
+
+it("shows the maintenance page after an authenticated protected request reports MAINTENANCE_MODE", async () => {
+  maintenanceOnProtectedRequests = true;
+  dashboard();
+  expect(await screen.findByRole("heading", { name: "CareerOS is temporarily unavailable" })).toBeVisible();
+  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(0);
+});
+
+it("does not treat an unrelated 503 as maintenance", async () => {
+  unrelatedServiceFailure = true;
+  dashboard();
+  expect(await screen.findByText(/build the right skills/)).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "CareerOS is temporarily unavailable" })).not.toBeInTheDocument();
+});
+
+it("does not check maintenance when opening an admin page", async () => {
+  currentRole = "ADMIN";
+  page("/admin");
+  expect(await screen.findByText("Platform health across sources, jobs and notifications.")).toBeVisible();
+  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(0);
 });
 
 const trigger = (role: string) =>

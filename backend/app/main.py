@@ -57,6 +57,7 @@ async def enforce_maintenance_mode(request: Request, call_next):
         or path == "/api/v1/health"
         or path == "/api/v1/system/maintenance"
         or path == "/api/v1/subscription/webhooks/razorpay"
+        or (request.method == "GET" and path == "/api/v1/notifications/unread-count")
         or path == "/api/v1/admin"
         or path.startswith("/api/v1/admin/")
         or path == "/api/v1/auth"

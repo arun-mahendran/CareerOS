@@ -9,6 +9,7 @@ from app.routers import DB, CurrentUser
 from app.schemas.application import CalendarEventIn, CalendarEventOut, CalendarEventPatch
 from app.schemas.notification import NotificationOut, UnreadCountOut
 from app.services import get_owned, notification_service
+from app.services.maintenance_service import require_auth_allowed
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 calendar = APIRouter(prefix="/calendar", tags=["Calendar"])
@@ -21,6 +22,7 @@ def list_notifications(user: CurrentUser, db: DB, unread: bool = False):
 
 @router.get("/unread-count", response_model=UnreadCountOut)
 def unread_count(user: CurrentUser, db: DB):
+    require_auth_allowed(db, user.role)
     return {"count": notification_service.unread_count(db, user.id)}
 
 

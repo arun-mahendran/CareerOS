@@ -137,6 +137,7 @@ function RootComponent() {
 }
 
 const MAINTENANCE_QUERY_KEY = ["system", "maintenance"];
+
 const USER_QUERY_KEY_ROOTS = new Set([
   "profile",
   "saved_jobs",
@@ -174,27 +175,26 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   });
   const publicLanding = location.pathname === "/";
   const authRoute = location.pathname === "/auth";
-  const maintenanceAdminLogin = authRoute
-    && new URLSearchParams(location.searchStr).get("maintenanceAdmin") === "1";
   const maintenanceAuthBlocked = authRoute
     && new URLSearchParams(location.searchStr).get("maintenance") === "1";
   const status = useQuery({
     queryKey: MAINTENANCE_QUERY_KEY,
     queryFn: platformMaintenance.status,
-    enabled: USE_API && clientRuntime,
+    enabled: USE_API && clientRuntime && authRoute,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 1,
   });
-  const profileEnabled = USE_API && clientRuntime && (authenticatedRoute || authRoute);
+  const profileEnabled = USE_API && clientRuntime && authenticatedRoute;
   const profile = useQuery({ ...profileQuery, enabled: profileEnabled });
-  const profilePending = profileEnabled && profile.isPending;
   const [blockedAction, setBlockedAction] = useState(false);
+  const [maintenanceDetected, setMaintenanceDetected] = useState(false);
 
   useEffect(() => {
     const onMaintenance = (event: Event) => {
       const detail = (event as CustomEvent<MaintenanceSettings & { method?: string }>).detail;
       if (detail?.enabled) {
+        setMaintenanceDetected(true);
         queryClient.setQueryData(MAINTENANCE_QUERY_KEY, {
           enabled: true,
           message: detail.message,
@@ -211,49 +211,36 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   useEffect(() => {
-    if (status.data && !status.data.enabled) setBlockedAction(false);
+    if (status.data && !status.data.enabled) {
+      setBlockedAction(false);
+      setMaintenanceDetected(false);
+    }
   }, [status.data]);
 
   if (!USE_API) return children;
-  // Keep the public landing page visible while the maintenance check runs.
-  if (publicLanding && (status.isPending || status.isError)) return children;
-  if (authRoute && (status.isPending || profilePending)) return children;
-  if (!clientRuntime) return <StatusLoading />;
-  if (profile.data?.role === "admin" && !profilePending) return children;
-  if (status.isPending || profilePending) return <StatusLoading />;
-  if (status.data?.enabled && profile.data?.role !== "admin") {
-    // Keep the login form usable while maintenance is active. Once a candidate
-    // credential attempt is rejected, the API event sets blockedAction and this
-    // gate switches to the maintenance page. Google callback failures carry an
-    // explicit maintenance marker so they land on that page immediately.
-    if (authRoute && (maintenanceAdminLogin || (!blockedAction && !maintenanceAuthBlocked))) return children;
-    return <MaintenancePage status={status.data} blockedAction={blockedAction} retry={() => void status.refetch()} checking={status.isFetching} />;
+  if (publicLanding) return children;
+  if (!clientRuntime) return children;
+  const isAdmin = profile.data?.role === "admin";
+
+  const maintenanceConfirmed = authRoute
+    ? maintenanceAuthBlocked || (maintenanceDetected && status.data?.enabled === true)
+    : authenticatedRoute && maintenanceDetected && status.data?.enabled === true;
+  if (maintenanceConfirmed && !isAdmin) {
+    const maintenanceStatus = status.data ?? {
+      enabled: true,
+      message: null,
+      estimated_return_at: null,
+      support_email: null,
+    };
+    return <MaintenancePage
+      status={maintenanceStatus}
+      blockedAction={blockedAction}
+      retry={authRoute ? () => void status.refetch() : () => window.location.reload()}
+      checking={authRoute && status.isFetching}
+    />;
   }
-  if (status.isError) return <StatusUnavailable retry={() => void status.refetch()} />;
+  if (isAdmin) return children;
   return children;
-}
-
-function StatusLoading() {
-  return (
-    <div className="grid min-h-dvh place-items-center bg-background" role="status" aria-live="polite">
-      <p className="text-sm text-muted-foreground">Checking CareerOS status…</p>
-    </div>
-  );
-}
-
-function StatusUnavailable({ retry }: { retry: () => void }) {
-  return (
-    <div className="grid min-h-dvh place-items-center bg-background px-4" role="alert">
-      <div className="max-w-md text-center">
-        <Logo />
-        <h1 className="mt-8 text-2xl font-semibold">We can’t check CareerOS status</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Your workspace is paused until its service status can be confirmed. Please try again.</p>
-        <button type="button" onClick={retry} className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
-          <RefreshCw className="size-4" /> Try again
-        </button>
-      </div>
-    </div>
-  );
 }
 
 function MaintenancePage({ status, blockedAction, retry, checking }: {

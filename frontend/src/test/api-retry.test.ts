@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, request, retryTransientApiRequest } from "@/services/api";
+import { ApiError, MAINTENANCE_EVENT, request, retryTransientApiRequest } from "@/services/api";
+import { unreadNotificationsQuery } from "@/lib/notifications";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("API query retry policy", () => {
+  it("does not retry unread-count failures and deduplicates short remounts", () => {
+    expect(unreadNotificationsQuery.retry).toBe(false);
+    expect(unreadNotificationsQuery.staleTime).toBe(30_000);
+    expect(unreadNotificationsQuery.refetchInterval).toBe(60_000);
+  });
+
   it("retries one time for network and server failures", () => {
     expect(retryTransientApiRequest(0, new ApiError(0, "offline"))).toBe(true);
     expect(retryTransientApiRequest(0, new ApiError(503, "unavailable"))).toBe(true);
@@ -35,7 +42,7 @@ describe("API query retry policy", () => {
       ),
     );
 
-    await expect(request("/ai/assistant/status")).rejects.toMatchObject({
+    await expect(request("/ai/assistant/status", { auth: false })).rejects.toMatchObject({
       status: 503,
       message: "CareerOS AI is not configured. Set GEMINI_API_KEY on the API server.",
     });
@@ -57,7 +64,7 @@ describe("API query retry policy", () => {
       ),
     );
 
-    await expect(request("/ai/assistant", { method: "POST", body: { messages: [] } })).rejects.toMatchObject({
+    await expect(request("/ai/assistant", { method: "POST", body: { messages: [] }, auth: false })).rejects.toMatchObject({
       status: 504,
       message: "AI service timed out; please retry.",
     });
@@ -79,9 +86,28 @@ describe("API query retry policy", () => {
       ),
     );
 
-    await expect(request("/ai/assistant", { method: "POST", body: { messages: [] } })).rejects.toMatchObject({
+    await expect(request("/ai/assistant", { method: "POST", body: { messages: [] }, auth: false })).rejects.toMatchObject({
       status: 429,
       message: "AI assistant is temporarily at capacity; try again shortly.",
     });
+  });
+
+  it("only reports a 503 with the maintenance-specific code as maintenance", async () => {
+    const received: Event[] = [];
+    const handler = (event: Event) => received.push(event);
+    window.addEventListener(MAINTENANCE_EVENT, handler);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { status: 503, code: "SERVICE_UNAVAILABLE" } }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { status: 500, code: "MAINTENANCE_MODE", details: { enabled: true } } }), { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { status: 503, code: "MAINTENANCE_MODE", details: { enabled: true } } }), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(request("/unrelated", { auth: false })).rejects.toMatchObject({ status: 503, code: "SERVICE_UNAVAILABLE" });
+    await expect(request("/wrong-status", { auth: false })).rejects.toMatchObject({ status: 500, code: "MAINTENANCE_MODE" });
+    expect(received).toHaveLength(0);
+    await expect(request("/maintenance", { auth: false })).rejects.toMatchObject({ status: 503, code: "MAINTENANCE_MODE" });
+    expect(received).toHaveLength(1);
+    expect((received[0] as CustomEvent).detail).toMatchObject({ enabled: true });
+    window.removeEventListener(MAINTENANCE_EVENT, handler);
   });
 });

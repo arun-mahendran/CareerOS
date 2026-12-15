@@ -23,8 +23,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function isMaintenanceFailure(error: unknown): boolean {
-  if (!(error instanceof ApiError) || error.status !== 503 || !error.details || typeof error.details !== "object") return false;
-  return (error.details as { enabled?: unknown }).enabled === true;
+  return error instanceof ApiError && error.status === 503 && error.code === "MAINTENANCE_MODE";
 }
 
 function AuthPage() {

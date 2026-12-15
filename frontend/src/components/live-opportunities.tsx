@@ -67,7 +67,9 @@ export function LiveOpportunities() {
         <p className="mb-4 text-xs text-muted-foreground">
           {meta.configured_sources === 0
             ? "No company job boards are configured yet."
-            : `${meta.healthy_sources} of ${meta.configured_sources} company boards monitored · ${meta.last_successful_sync ? `updated ${ago(meta.last_successful_sync)}` : "not synced yet"} · ${meta.new_jobs} new in the last ${meta.new_window_hours} h`}
+            : `${meta.healthy_sources === meta.configured_sources
+                ? `${meta.configured_sources} company career ${meta.configured_sources === 1 ? "site" : "sites"}`
+                : `${meta.healthy_sources} of ${meta.configured_sources} company career ${meta.configured_sources === 1 ? "site" : "sites"}`} · ${meta.last_successful_sync ? `Last updated ${ago(meta.last_successful_sync)}` : "Not synced yet"}`}
         </p>
       )}
 

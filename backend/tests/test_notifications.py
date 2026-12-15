@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models import Notification
+from app.models import Notification, PlatformSettings
+from app.models.user import Role
 from app.routers.notifications import router
 from app.services import notification_service
 
@@ -20,10 +21,11 @@ from app.services import notification_service
 @pytest.fixture
 def context():
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    # This temporary SQLite test needs only the existing notifications table.
+    # This temporary SQLite test needs only the notification and maintenance settings tables.
     Notification.__table__.create(engine)
+    PlatformSettings.__table__.create(engine)
     with Session(engine, expire_on_commit=False) as db:
-        current = SimpleNamespace(id="owner")
+        current = SimpleNamespace(id="owner", role=Role.CANDIDATE)
         app = FastAPI()
         app.include_router(router)
         app.dependency_overrides[get_db] = lambda: db

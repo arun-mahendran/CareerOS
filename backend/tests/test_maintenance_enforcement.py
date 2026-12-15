@@ -1,0 +1,151 @@
+import os
+from types import SimpleNamespace
+
+os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["JWT_SECRET_KEY"] = "maintenance-tests-only-not-a-production-secret"
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.security import require_admin, create_access_token
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.models import User
+from app.models.user import Role
+from app.main import enforce_maintenance_mode
+from app.routers.notifications import router as notifications_router
+from app.services import notification_service
+from app.services import maintenance_service
+from app.routers import AdminUser
+from app import main
+
+
+class FakeSession:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
+
+
+def client_for(monkeypatch, *, enabled: bool):
+    settings = SimpleNamespace(
+        maintenance_enabled=enabled,
+        maintenance_message="Scheduled maintenance",
+        maintenance_return_at=None,
+        support_email="support@example.test",
+    )
+    monkeypatch.setattr(main, "SessionLocal", FakeSession)
+    monkeypatch.setattr(main, "get_platform_settings", lambda _db: settings)
+
+    app = FastAPI()
+    app.middleware("http")(enforce_maintenance_mode)
+
+    @app.get("/api/v1/profile")
+    def protected_profile():
+        return {"ok": True}
+
+    @app.get("/api/v1/unrelated-503")
+    def unrelated_failure():
+        return JSONResponse(status_code=503, content={"error": {"status": 503, "message": "Unavailable", "code": "SERVICE_UNAVAILABLE"}})
+
+    @app.get("/api/v1/system/maintenance")
+    def status():
+        return {"enabled": enabled}
+
+    @app.get("/api/v1/admin/maintenance-test")
+    def admin_probe(_: AdminUser):
+        return {"ok": True}
+
+    return app, TestClient(app)
+
+
+def test_maintenance_blocks_protected_requests_with_identifiable_503(monkeypatch):
+    _, client = client_for(monkeypatch, enabled=True)
+
+    response = client.get("/api/v1/profile")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "MAINTENANCE_MODE"
+    assert response.json()["error"]["details"]["enabled"] is True
+
+
+def test_status_endpoint_stays_available_and_unrelated_503_is_not_rewritten(monkeypatch):
+    _, client = client_for(monkeypatch, enabled=True)
+    status = client.get("/api/v1/system/maintenance")
+    assert status.status_code == 200
+    assert status.json() == {"enabled": True}
+
+    _, active_client = client_for(monkeypatch, enabled=False)
+    unrelated = active_client.get("/api/v1/unrelated-503")
+    assert unrelated.status_code == 503
+    assert unrelated.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+
+
+def test_admin_prefix_remains_available_but_keeps_admin_authorization(monkeypatch):
+    app, client = client_for(monkeypatch, enabled=True)
+
+    denied = client.get("/api/v1/admin/maintenance-test")
+    assert denied.status_code == 401
+
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id="admin")
+    authorized = client.get("/api/v1/admin/maintenance-test")
+    assert authorized.status_code == 200
+    assert authorized.json() == {"ok": True}
+
+
+def test_unread_count_requires_auth_and_allows_admin_only_during_maintenance(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    User.__table__.create(engine)
+    db = Session(engine, expire_on_commit=False)
+    admin = User(email="admin@example.test", password_hash="test", role=Role.ADMIN)
+    candidate = User(email="candidate@example.test", password_hash="test", role=Role.CANDIDATE)
+    db.add_all([admin, candidate])
+    db.flush()
+    settings = SimpleNamespace(
+        maintenance_enabled=False,
+        maintenance_message="Scheduled maintenance",
+        maintenance_return_at=None,
+        support_email="support@example.test",
+    )
+    monkeypatch.setattr(main, "SessionLocal", FakeSession)
+    monkeypatch.setattr(main, "get_platform_settings", lambda _db: settings)
+    monkeypatch.setattr(maintenance_service, "get_platform_settings", lambda _db: settings)
+    monkeypatch.setattr(notification_service, "unread_count", lambda _db, _user_id: 3)
+
+    app = FastAPI()
+    app.add_exception_handler(HTTPException, main.http_error)
+    app.middleware("http")(enforce_maintenance_mode)
+    app.include_router(notifications_router, prefix="/api/v1")
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    admin_headers = {"Authorization": f"Bearer {create_access_token(admin.id, Role.ADMIN.value, admin.token_version)}"}
+    candidate_headers = {"Authorization": f"Bearer {create_access_token(candidate.id, Role.CANDIDATE.value, candidate.token_version)}"}
+
+    assert client.get("/api/v1/notifications/unread-count", headers=admin_headers).json() == {"count": 3}
+    assert client.get("/api/v1/notifications/unread-count", headers=candidate_headers).json() == {"count": 3}
+
+    settings.maintenance_enabled = True
+    assert client.get("/api/v1/notifications/unread-count", headers=admin_headers).json() == {"count": 3}
+    assert client.put("/api/v1/notifications/read-all", headers=admin_headers).status_code == 503
+
+    blocked = client.get("/api/v1/notifications/unread-count", headers=candidate_headers)
+    assert blocked.status_code == 503
+    assert blocked.json()["error"]["code"] == "MAINTENANCE_MODE"
+
+    # A forged administrator role claim cannot elevate a candidate whose database role is unchanged.
+    spoofed_admin_headers = {"Authorization": f"Bearer {create_access_token(candidate.id, Role.ADMIN.value, candidate.token_version)}"}
+    spoofed = client.get("/api/v1/notifications/unread-count", headers=spoofed_admin_headers)
+    assert spoofed.status_code == 503
+    assert spoofed.json()["error"]["code"] == "MAINTENANCE_MODE"
+
+    settings.maintenance_enabled = False
+    assert client.get("/api/v1/notifications/unread-count", headers=admin_headers).json() == {"count": 3}
+    assert client.get("/api/v1/notifications/unread-count", headers=candidate_headers).json() == {"count": 3}
+    assert client.get("/api/v1/notifications/unread-count").status_code == 401
+    db.close()
+    engine.dispose()

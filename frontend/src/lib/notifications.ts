@@ -13,9 +13,10 @@ export const unreadNotificationsQuery = queryOptions({
   queryKey: ["notifications", "unread"],
   queryFn: notifications.unreadCount,
   enabled: USE_API,
-  staleTime: 0,
+  staleTime: 30_000,
   refetchOnWindowFocus: true,
   refetchInterval: 60_000,
+  retry: false,
 });
 
 export function useUnreadNotifications() {

@@ -33,7 +33,7 @@ export const tokens = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public details?: unknown) {
+  constructor(public status: number, message: string, public details?: unknown, public code?: string) {
     super(message);
   }
 }
@@ -96,10 +96,11 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
   if (o.body !== undefined) headers["Content-Type"] = "application/json";
   const accessToken = tokens.access;
   if (o.auth !== false && !accessToken) {
-    if (!tokens.refresh) throw new ApiError(401, FRIENDLY[401]);
+    const authMessage = FRIENDLY[401] ?? "Please sign in again.";
+    if (!tokens.refresh) throw new ApiError(401, authMessage);
     if (!retried && await tryRefresh()) return request<T>(path, o, true);
     tokens.clear();
-    throw new ApiError(401, FRIENDLY[401]);
+    throw new ApiError(401, authMessage);
   }
   if (o.auth !== false && accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
   let res: Response;
@@ -112,15 +113,18 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
   if (!res.ok) {
     let msg = FRIENDLY[res.status] ?? "Something went wrong. Please try again.";
     let details: unknown;
+    let code: string | undefined;
     try {
       const j = (await res.json()) as { error?: { message?: string; details?: unknown; code?: string } };
-      if (j.error?.message && (res.status < 500 || (res.status >= 502 && res.status <= 504))) {
-        msg = j.error.message;
+      const error = j.error;
+      if (error?.message && (res.status < 500 || (res.status >= 502 && res.status <= 504))) {
+        msg = error.message;
       }
-      details = j.error?.details;
-      if (j.error?.code === "MAINTENANCE_MODE" && typeof window !== "undefined") {
-        const state = j.error.details && typeof j.error.details === "object"
-          ? j.error.details as Record<string, unknown>
+      details = error?.details;
+      code = error?.code;
+      if (res.status === 503 && code === "MAINTENANCE_MODE" && typeof window !== "undefined") {
+        const state = error?.details && typeof error.details === "object"
+          ? error.details as Record<string, unknown>
           : {};
         window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, {
           detail: { ...state, method: o.method ?? "GET" },
@@ -128,7 +132,7 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
       }
     } catch { /* non-JSON */ }
     if (res.status === 401) tokens.clear();
-    throw new ApiError(res.status, msg, details);
+    throw new ApiError(res.status, msg, details, code);
   }
   if (o.raw) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;
