@@ -2,10 +2,11 @@ const CACHE_PREFIX = "careeros-static-";
 const BUILD_ID = new URL(self.location.href).searchParams.get("v")?.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "current";
 const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
 const OFFLINE_URL = "/offline.html";
+const OFFLINE_LOGO_URL = "/careeros-logo.png";
 const VERSIONED_ASSET = /^\/assets\/.+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|ttf|otf|png|webp|svg)$/i;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.add(OFFLINE_URL)));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([OFFLINE_URL, OFFLINE_LOGO_URL])));
 });
 
 self.addEventListener("activate", (event) => {
@@ -33,6 +34,14 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(request).catch(async () => {
       const offline = await caches.match(OFFLINE_URL);
       return offline ?? Response.error();
+    }));
+    return;
+  }
+
+  if (url.pathname === OFFLINE_LOGO_URL) {
+    event.respondWith(caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(OFFLINE_LOGO_URL);
+      return cached ?? fetch(request);
     }));
     return;
   }
