@@ -169,7 +169,11 @@ function Skills() {
   const count = (s: Status) => items.filter((i) => i.status === s).length;
   const filteredItems = items.filter((i) => (skillFilter === "all" || i.status === skillFilter)
     && i.skill.toLowerCase().includes(skillSearch.trim().toLowerCase()));
-  const visibleCats = CATEGORY_ORDER.filter((c) => filteredItems.some((i) => i.category === c));
+  const knownCategories = new Set<string>(CATEGORY_ORDER);
+  const visibleCats = [
+    ...CATEGORY_ORDER.filter((category) => filteredItems.some((item) => item.category === category)),
+    ...Array.from(new Set(filteredItems.map((item) => item.category))).filter((category) => !knownCategories.has(category)),
+  ];
   const open = items.find((i) => i.skill === openSkill) ?? null;
   const unassessed = count("not_assessed");
   const needsAttention = count("missing") + count("improve") + unassessed;
@@ -579,13 +583,16 @@ function List({ title, items }: { title: string; items: string[] }) {
 function AssessDialog({ open, onOpenChange, items }: { open: boolean; onOpenChange: (o: boolean) => void; items: Analyzed[] }) {
   const qc = useQueryClient();
   const [vals, setVals] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (open) setVals(Object.fromEntries(items.filter((item) => item.current !== undefined).map((item) => [item.skill, item.current!])));
+  }, [open, items]);
   const m = useMutation({
     mutationFn: () => saveSkillLevels(Object.entries(vals).map(([skill, level]) => ({ skill, level }))),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["user_skills"] }); toast.success("Skill profile updated"); onOpenChange(false); },
     onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save your skills."); },
   });
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (o) setVals(Object.fromEntries(items.filter((i) => i.current !== undefined).map((i) => [i.skill, i.current!]))); onOpenChange(o); }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Rate your skills</DialogTitle>
