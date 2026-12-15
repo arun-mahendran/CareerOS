@@ -1,0 +1,40 @@
+.landing-faq-content {
+  overflow: hidden;
+}
+
+.landing-faq-content[data-state="open"] {
+  animation: landing-faq-expand 180ms ease-out;
+}
+
+.landing-faq-content[data-state="closed"] {
+  animation: landing-faq-collapse 150ms ease-in;
+}
+
+@keyframes landing-faq-expand {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes landing-faq-collapse {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-faq-content[data-state="open"],
+  .landing-faq-content[data-state="closed"] {
+    animation: none !important;
+  }
+}

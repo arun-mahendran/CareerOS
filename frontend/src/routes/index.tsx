@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -15,6 +16,7 @@ import {
   Map,
   Mic,
   MessagesSquare,
+  Menu,
   ShieldCheck,
   Sparkles,
   Settings,
@@ -25,6 +27,7 @@ import {
 import { Logo } from "@/components/brand";
 import { InstallAppButton } from "@/components/pwa-manager";
 import { usePwa } from "@/components/pwa-context";
+import { LandingFaq } from "@/components/landing-faq";
 import { LandingFooter } from "@/components/landing-footer";
 import { useLandingAuthStatus } from "@/hooks/use-landing-auth-status";
 import { PUBLIC_PRICING_PLANS } from "@/lib/public-pricing";
@@ -58,7 +61,22 @@ const NAV = [
   { href: "#how", label: "How it works" },
   { href: "#features", label: "Features" },
   { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
 ];
+
+function handleSectionNavigation(event: MouseEvent<HTMLAnchorElement>) {
+  const href = event.currentTarget.getAttribute("href");
+  const target = href?.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+  if (!target) return;
+
+  event.preventDefault();
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "auto"
+    : "smooth";
+  target.scrollIntoView({ behavior, block: "start" });
+  window.history.pushState(null, "", href);
+  event.currentTarget.closest("details")?.removeAttribute("open");
+}
 
 const STEPS = [
   { t: "Discover roles", d: "Browse openings from companies' public job boards and follow the companies you care about." },
@@ -97,13 +115,25 @@ function Landing() {
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 max-sm:gap-1 max-sm:[&>.careeros-logo]:w-20 sm:gap-4 sm:px-6">
           <Logo />
-          <nav aria-label="Page sections" className="col-start-2 hidden items-center justify-self-center gap-0 md:flex lg:gap-1">
+          <nav aria-label="Page sections" className="col-start-2 hidden items-center justify-self-center gap-0 lg:flex xl:gap-1">
             {NAV.map((n) => (
-              <a key={n.href} href={n.href} className="rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:px-3">
+              <a key={n.href} href={n.href} onClick={handleSectionNavigation} className="rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:px-3">
                 {n.label}
               </a>
             ))}
           </nav>
+          <details className="relative col-start-2 justify-self-center lg:hidden">
+            <summary aria-label="Toggle section navigation" className="grid size-9 cursor-pointer list-none place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <Menu className="size-5" aria-hidden="true" />
+            </summary>
+            <nav aria-label="Page sections" className="absolute left-1/2 top-full z-50 mt-2 flex min-w-48 -translate-x-1/2 flex-col rounded-lg border bg-background p-1 shadow-lg">
+              {NAV.map((n) => (
+                <a key={n.href} href={n.href} onClick={handleSectionNavigation} className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {n.label}
+                </a>
+              ))}
+            </nav>
+          </details>
           <div
             aria-busy={!navigationReady}
             className="col-start-3 flex min-w-40 shrink-0 items-center justify-end gap-3 whitespace-nowrap max-sm:[&>a]:px-2 sm:min-w-64"
@@ -243,6 +273,8 @@ function Landing() {
             </div>
           </div>
         </section>
+
+        <LandingFaq />
 
         <section className="mx-auto max-w-6xl px-5 py-20 sm:px-[21px]">
           <div className="relative isolate overflow-hidden rounded-3xl bg-[#0b1026] text-ink-foreground shadow-soft">
