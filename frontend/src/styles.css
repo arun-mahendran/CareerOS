@@ -208,6 +208,29 @@
 @utility shadow-float { box-shadow: var(--shadow-float); }
 @utility bg-gradient-accent { background-image: var(--gradient-accent); }
 @utility bg-glow { background-image: var(--gradient-glow); }
+
+.landing-hero-background {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--background);
+}
+
+.landing-hero-background::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: linear-gradient(to bottom, transparent 72%, var(--surface) 100%), url("./assets/landing-page-bg.webp");
+  background-position: center, center;
+  background-size: 100% 100%, cover;
+  background-repeat: no-repeat;
+  content: "";
+  pointer-events: none;
+}
+
+.dark .landing-hero-background::before {
+  background-image: none;
+}
+
 @utility text-gradient {
   background-image: var(--gradient-accent);
   -webkit-background-clip: text;

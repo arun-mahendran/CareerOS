@@ -253,31 +253,33 @@ function Landing() {
       </header>
 
       <main>
-        <section className="mx-auto max-w-6xl px-5 pt-14 pb-16 text-center sm:px-6 sm:pt-20">
-          <p className="eyebrow animate-rise">Your career, intelligently organized</p>
-          <h1 className="mx-auto mt-5 max-w-3xl text-balance text-[2.25rem] font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.4rem] animate-rise [animation-delay:80ms]">
-            Organize your job search and <span className="text-gradient">grow with a clear plan.</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground animate-rise [animation-delay:160ms]">
-            Discover job opportunities, identify skill gaps, optimize your resume, build personalized learning roadmaps, prepare for interviews and track your applications — all in one intelligent career workspace.
-          </p>
-          <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center animate-rise [animation-delay:240ms]">
-            <Link to={cta} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-6 text-sm font-medium text-ink-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-              {ctaLabel} <ArrowRight className="size-4" aria-hidden />
-            </Link>
-            <a href="#features" className="inline-flex h-11 items-center justify-center rounded-lg border bg-card px-6 text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Explore features
-            </a>
-          </div>
-        </section>
+        <div className="landing-hero-background">
+          <section className="mx-auto max-w-6xl px-5 pt-14 pb-16 text-center sm:px-6 sm:pt-20">
+            <p className="eyebrow animate-rise">Your career, intelligently organized</p>
+            <h1 className="mx-auto mt-5 max-w-3xl text-balance text-[2.25rem] font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.4rem] animate-rise [animation-delay:80ms]">
+              Organize your job search and <span className="text-gradient">grow with a clear plan.</span>
+            </h1>
+            <p className="mx-auto mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground animate-rise [animation-delay:160ms]">
+              Discover job opportunities, identify skill gaps, optimize your resume, build personalized learning roadmaps, prepare for interviews and track your applications — all in one intelligent career workspace.
+            </p>
+            <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center animate-rise [animation-delay:240ms]">
+              <Link to={cta} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-6 text-sm font-medium text-ink-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                {ctaLabel} <ArrowRight className="size-4" aria-hidden />
+              </Link>
+              <a href="#features" className="inline-flex h-11 items-center justify-center rounded-lg border bg-card px-6 text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                Explore features
+              </a>
+            </div>
+          </section>
 
-        <section id="preview" aria-labelledby="preview-title" className="scroll-mt-20 px-5 pb-20 sm:px-6">
-          <h2 id="preview-title" className="sr-only">Workspace preview</h2>
-          <div className="relative mx-auto max-w-5xl animate-rise [animation-delay:320ms]">
-            <div className="pointer-events-none absolute -inset-x-10 -top-10 bottom-0 bg-glow" aria-hidden />
-            <WorkspacePreview />
-          </div>
-        </section>
+          <section id="preview" aria-labelledby="preview-title" className="scroll-mt-20 px-5 pb-20 sm:px-6">
+            <h2 id="preview-title" className="sr-only">Workspace preview</h2>
+            <div className="relative mx-auto max-w-5xl animate-rise [animation-delay:320ms]">
+              <div className="pointer-events-none absolute -inset-x-10 -top-10 bottom-0 bg-glow" aria-hidden />
+              <WorkspacePreview />
+            </div>
+          </section>
+        </div>
 
         <section id="how" aria-labelledby="how-title" className="scroll-mt-16 border-y bg-surface">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
