@@ -10,12 +10,16 @@ export const levelName = (level: number | null | undefined) => level == null ? "
 export type Importance = "Required" | "Preferred" | "Unspecified";
 export type Requirement = { skill: string; level: number | null; importance: Importance; category?: string | null };
 export type UserSkill = { skill: string; level: number; source: "self" | "assessment" | "project"; updated_at: string };
-export type Status = "on_target" | "improve" | "missing" | "not_assessed";
+export type Status = "on_target" | "improve" | "missing" | "skill_present" | "not_assessed";
 
 export const STATUS_LABEL: Record<Status, string> = {
-  on_target: "On target", improve: "Needs improvement", missing: "Missing / not demonstrated", not_assessed: "Not assessed",
+  on_target: "On target", improve: "Needs improvement", missing: "Missing", skill_present: "Skill present", not_assessed: "Not assessed",
 };
 export const SOURCE_LABEL = { self: "Self-reported", assessment: "Assessment-based", project: "Project-based" } as const;
+
+export function targetLevelFromPercentage(level: number | null | undefined) {
+  return level == null || level <= 0 ? null : Math.max(1, Math.min(4, Math.ceil(level / 25)));
+}
 
 const req = (skill: string, level: number, importance: Importance = "Required"): Requirement => ({ skill, level, importance });
 const SKILL_ALIASES: Record<string, string> = {
@@ -76,7 +80,7 @@ export async function saveSkillLevels(rows: { skill: string; level: number }[]) 
 }
 
 export function statusOf(level: number | undefined, required: number | null): Status {
-  if (required === null) return level === undefined ? "not_assessed" : level > 0 ? "on_target" : "missing";
+  if (required === null) return level === undefined ? "not_assessed" : level > 0 ? "skill_present" : "missing";
   if (level === undefined) return "not_assessed";
   if (level === 0) return "missing";
   return level >= required ? "on_target" : "improve";
@@ -87,7 +91,7 @@ export function gapFromLevels(levels: Map<string, number>, reqs: Requirement[], 
   if (!skill) return null;
   const r = reqs.find((x) => x.skill.toLowerCase() === skill.toLowerCase());
   const lv = levels.get(skill.toLowerCase());
-  if (!r || lv === undefined) return null;
+  if (!r || lv === undefined || r.level === null) return null;
   const s = statusOf(lv, r.level);
   return s === "on_target" ? "strong" : s === "missing" || (r.level !== null && r.level - lv >= 2) ? "missing" : "partial";
 }
@@ -134,7 +138,8 @@ export function analyze(reqs: Requirement[], skills: UserSkill[], role: string |
     const why = mode === "job" ? (b.importance === "Unspecified" ? "Listed in the selected job; the listing does not mark it required or preferred." : `${b.importance} in the selected job listing.`) : `${b.importance} for this role at ${levelName(b.level)} level.`;
     const reason = unlocks ? `${why} It's also a prerequisite for ${unlocks} other gap${unlocks > 1 ? "s" : ""}.` : why;
     const first = b.acts[0];
-    const action = b.status === "on_target" ? "Keep it sharp and back it with evidence on your resume."
+    const action = b.status === "skill_present" ? "The listing does not specify a proficiency target. Keep a project example ready to demonstrate this skill."
+      : b.status === "on_target" ? "Keep it sharp and back it with evidence on your resume."
       : b.status === "not_assessed" ? "Rate your level so CareerOS can tell whether this is a gap."
       : first ? `${first.title}: ${first.summary}` : `Build a small project that uses ${b.skill}.`;
     return {
@@ -149,13 +154,16 @@ export function analyze(reqs: Requirement[], skills: UserSkill[], role: string |
 
 /** Weighted alignment: Required skills count double; each skill contributes min(level/target, 1). */
 export function readiness(items: Analyzed[]) {
+  if (!items.length || items.some((i) => i.level === null)) return null;
   const assessed = items.filter((i) => i.current !== undefined);
   if (!assessed.length) return null;
   const w = (i: Analyzed) => (i.importance === "Required" ? 2 : 1);
   const total = items.reduce((s, i) => s + w(i), 0);
-  if (items.some((i) => i.level === null)) {
-    return Math.round((100 * items.reduce((s, i) => s + (i.status === "on_target" ? w(i) : 0), 0)) / total);
-  }
   const got = assessed.reduce((s, i) => s + w(i) * Math.min(1, (i.current ?? 0) / (i.level ?? 1)), 0);
   return Math.round((100 * got) / total);
+}
+
+/** A small set made only of preferred/unclassified skills merits a coverage caveat. */
+export function hasLimitedJobCoverage(items: Requirement[]) {
+  return items.length > 0 && items.length <= 2 && items.every((item) => item.importance !== "Required");
 }

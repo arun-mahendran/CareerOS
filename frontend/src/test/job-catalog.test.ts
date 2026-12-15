@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCatalogJob } from "@/lib/job-catalog";
-import { analyze } from "@/lib/skills/model";
+import { analyze, hasLimitedJobCoverage, readiness, statusOf, targetLevelFromPercentage } from "@/lib/skills/model";
 import type { LiveJob } from "@/services/backend";
 
 const liveJob: LiveJob = {
@@ -57,5 +57,20 @@ describe("live job catalog", () => {
 
     expect(pythonJob.filter((item) => item.priority > 0).map((item) => item.skill)).toEqual(["Python"]);
     expect(frontendJob.filter((item) => item.priority > 0).map((item) => item.skill)).toEqual(["React"]);
+  });
+
+  it("labels presence without claiming proficiency alignment", () => {
+    const requirement = [{ skill: "Communication", level: null, importance: "Unspecified" as const }];
+    const items = analyze(requirement, [{ skill: "Communication", level: 3, source: "assessment", updated_at: "2026-12-01" }], null, "job");
+
+    expect(items[0]).toMatchObject({ status: "skill_present", level: null });
+    expect(statusOf(undefined, null)).toBe("not_assessed");
+    expect(statusOf(0, null)).toBe("missing");
+    expect(readiness(items)).toBeNull();
+    expect(hasLimitedJobCoverage(requirement)).toBe(true);
+    expect(hasLimitedJobCoverage([{ ...requirement[0]!, importance: "Required" }])).toBe(false);
+    expect(targetLevelFromPercentage(0)).toBeNull();
+    expect(targetLevelFromPercentage(null)).toBeNull();
+    expect(targetLevelFromPercentage(60)).toBe(3);
   });
 });
