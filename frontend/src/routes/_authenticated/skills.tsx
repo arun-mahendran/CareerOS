@@ -176,7 +176,6 @@ function Skills() {
   ];
   const open = items.find((i) => i.skill === openSkill) ?? null;
   const unassessed = count("not_assessed");
-  const needsAttention = count("missing") + count("improve") + unassessed;
   const allStatusFilters: Status[] = ["on_target", "improve", "missing", "skill_present", "not_assessed"];
   const statusFilters = allStatusFilters.filter((status) => count(status) > 0);
 
@@ -249,17 +248,17 @@ function Skills() {
           ) : (
           <>
           {/* Summary */}
-          <section className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 animate-rise">
+          <section className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 animate-rise" aria-label="Analysis metrics">
             {mode === "role" ? <>
               <SummaryCard label="Target role alignment" value={score === null ? "—" : `${score}%`} hint={score === null ? "Rate skills with a known target to compare." : "Weighted by requirement importance; not a hiring prediction."} />
               <SummaryCard label="On target" value={`${count("on_target")}`} hint={`of ${items.length} role requirements`} tone="text-success" />
               <SummaryCard label="Needs improvement" value={`${count("improve")}`} hint="Below the role profile target." tone="text-warning" />
               <SummaryCard label="Missing" value={`${count("missing")}`} hint={unassessed ? `${unassessed} more not assessed.` : "Not demonstrated in your profile."} tone="text-destructive" />
             </> : <>
-              <SummaryCard label="Skill coverage" value={`${skillsPresent} / ${items.length}`} hint="Skills present out of requirements extracted from this listing; not a readiness score." />
-              <SummaryCard label="Proficiency alignment" value={knownTargetItems.length ? score === null ? "Rate skills" : `${score}%` : "Not specified"} hint={knownTargetItems.length ? `Compared only across ${knownTargetItems.length} listed proficiency target${knownTargetItems.length === 1 ? "" : "s"}.` : "This listing does not state proficiency targets."} />
-              <SummaryCard label="Skills present" value={`${skillsPresent}`} hint="Matched in your skill profile." tone="text-success" />
-              <SummaryCard label="To assess or improve" value={`${needsAttention}`} hint={`${unassessed} not assessed · ${count("missing") + count("improve")} missing or below target.`} tone={needsAttention ? "text-warning" : "text-muted-foreground"} />
+              <SummaryCard label="Skills identified" value={`${items.length}`} hint="Extracted requirements." />
+              <SummaryCard label="Skills matched" value={`${skillsPresent}`} hint="Present in your profile." tone="text-success" />
+              <SummaryCard label="Missing skills" value={`${count("missing")}`} hint="Confirmed skill gaps." tone="text-destructive" />
+              <SummaryCard label="Not assessed" value={`${unassessed}`} hint="Skills awaiting assessment." tone="text-warning" />
             </>}
           </section>
 
@@ -380,8 +379,8 @@ function Skills() {
           <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             {mode === "role" ? "Role alignment compares your proficiency with the role profile targets, weighted by importance. It describes skill fit only and does not predict interviews or offers."
-              : knownTargetItems.length ? "Coverage counts skills present among requirements extracted from this listing. Proficiency alignment compares only skills with an explicit employer target; neither measure predicts hiring outcomes."
-                : "Coverage counts skills present among requirements extracted from this listing. The listing does not specify proficiency targets, and extracted requirements may not represent the employer’s full expectations."}
+              : knownTargetItems.length ? "Matched counts skills present in your profile. Individual rows compare proficiency where the listing states a target; a skill match does not imply sufficient proficiency or full job readiness."
+                : "Matched counts skills present in your profile. The listing does not specify proficiency targets, and extracted requirements may not represent the employer’s full expectations."}
           </p>
           </>
           )}

@@ -12,13 +12,18 @@ vi.hoisted(() => vi.stubEnv("VITE_API_URL", "https://api.example.test"));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/integrations/lovable/index", () => ({ lovable: {} }));
 
-const skills = [
+type TestSkill = { skill: string; level: number; source: string; updated_at: string };
+type AnalysisItem = { skill: string; category: string; current_level: number; required_level: number | null; level_basis: "UNSPECIFIED" | "LISTING"; importance: string; state: string };
+type AnalysisResponse = { id: string; target_type: string; target_role: string | null; job_id: string; created_at: string; estimated_hours: number; strong: AnalysisItem[]; partial: AnalysisItem[]; missing: AnalysisItem[] };
+
+const skills: TestSkill[] = [
   { skill: "React", level: 3, source: "assessment", updated_at: "2026-12-01T00:00:00Z" },
 ];
 const calls: string[] = [];
-let savedSkills: typeof skills;
+let savedSkills: TestSkill[];
 let queryClient: QueryClient;
 let insufficientRequirements: boolean;
+let analysisResult: AnalysisResponse;
 
 const liveJob = {
   id: "job-1", slug: "mobile-engineer", title: "Mobile Engineer", company_id: "company-1", company: "Example Co",
@@ -29,7 +34,7 @@ const liveJob = {
   apply_url: "https://example.test/apply", status: "ACTIVE", saved: false,
 };
 
-const analysis = {
+const analysis: AnalysisResponse = {
   id: "analysis-1", target_type: "JOB", target_role: null, job_id: "job-1", created_at: "2026-12-01T00:00:00Z", estimated_hours: 0,
   strong: [{ skill: "React", category: "Frameworks", current_level: 75, required_level: null, level_basis: "UNSPECIFIED", importance: "UNSPECIFIED", state: "STRONG" }],
   partial: [],
@@ -40,6 +45,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   savedSkills = skills.map((skill) => ({ ...skill }));
   insufficientRequirements = false;
+  analysisResult = analysis;
   calls.length = 0;
   auth.invalidate();
   tokens.set("test-access", "test-refresh");
@@ -58,9 +64,9 @@ beforeEach(() => {
     if (path === "/companies") return Response.json([]);
     if (path === "/skill-gaps/analyze") return insufficientRequirements
       ? Response.json({ error: { status: 422, message: "Insufficient requirements" } }, { status: 422 })
-      : Response.json(analysis);
+      : Response.json(analysisResult);
     if (path === "/data/user_skills" && method === "PUT") {
-      const body = JSON.parse(String(init.body)) as { rows: typeof skills };
+      const body = JSON.parse(String(init.body)) as { rows: TestSkill[] };
       const byName = new Map(savedSkills.map((skill) => [skill.skill.toLowerCase(), skill]));
       body.rows.forEach((skill) => byName.set(skill.skill.toLowerCase(), { ...skill }));
       savedSkills = Array.from(byName.values());
@@ -144,6 +150,35 @@ describe("job-specific skills inventory", () => {
     const updatedSelects = within(reopenedDialog).getAllByRole("combobox");
     expect(updatedSelects[0]).toHaveValue("3");
     expect(updatedSelects[1]).toHaveValue("2");
+  });
+
+  it("counts matched, explicitly missing, and unassessed skills as exclusive buckets", async () => {
+    savedSkills = [
+      ...skills,
+      { skill: "React Native", level: 0, source: "self", updated_at: "2026-12-01T00:00:00Z" },
+    ];
+    analysisResult = {
+      ...analysis,
+      partial: [{ skill: "TypeScript", category: "Core", current_level: 0, required_level: null, level_basis: "UNSPECIFIED", importance: "UNSPECIFIED", state: "MISSING" }],
+      missing: [{ ...analysis.missing[0]!, required_level: 75, level_basis: "LISTING", importance: "REQUIRED" }],
+    };
+    renderSkills();
+
+    expect(await screen.findByText("Skills identified")).toBeVisible();
+    const metrics = within(screen.getByRole("region", { name: "Analysis metrics" }));
+    const labels = ["Skills identified", "Skills matched", "Missing skills", "Not assessed"];
+    const cards = labels.map((label) => metrics.getByText(label).parentElement!);
+    expect(labels.map((label) => metrics.getByText(label).textContent)).toEqual(labels);
+    expect(cards.map((card) => card.children[1]?.textContent)).toEqual(["3", "1", "1", "1"]);
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "Skills identified3Extracted requirements.",
+      "Skills matched1Present in your profile.",
+      "Missing skills1Confirmed skill gaps.",
+      "Not assessed1Skills awaiting assessment.",
+    ]);
+    expect(cards[1]?.children[1]).toHaveClass("text-success");
+    expect(cards[2]?.children[1]).toHaveClass("text-destructive");
+    expect(cards[3]?.children[1]).toHaveClass("text-warning");
   });
 
   it("shows the insufficient-information state for a genuinely empty deterministic analysis", async () => {
