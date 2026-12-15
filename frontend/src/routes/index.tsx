@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -32,6 +32,7 @@ import { LandingFooter } from "@/components/landing-footer";
 import { useLandingAuthStatus } from "@/hooks/use-landing-auth-status";
 import { PUBLIC_PRICING_PLANS } from "@/lib/public-pricing";
 import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from "react";
 import bannerUrl from "@/assets/careeros-banner.png";
 import ctaCareerTeamUrl from "@/assets/cta-career-team.png";
 
@@ -73,7 +74,7 @@ function handleSectionNavigation(event: MouseEvent<HTMLAnchorElement>) {
   const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ? "auto"
     : "smooth";
-  target.scrollIntoView({ behavior, block: "start" });
+  target.scrollIntoView?.({ behavior, block: "start" });
   window.history.pushState(null, "", href);
   event.currentTarget.closest("details")?.removeAttribute("open");
 }
@@ -104,11 +105,62 @@ const PRINCIPLES = [
 function Landing() {
   const authStatus = useLandingAuthStatus();
   const { isReady: pwaReady } = usePwa();
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const mobileNavigationButtonRef = useRef<HTMLButtonElement>(null);
   const signedIn = authStatus === "authenticated";
   const authReady = authStatus !== "loading";
   const navigationReady = authReady && pwaReady;
   const cta = signedIn ? "/dashboard" : "/auth";
   const ctaLabel = signedIn ? "Open workspace" : "Get started";
+
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+
+    const sections = NAV.map(({ href }) => document.getElementById(href.slice(1))).filter(
+      (section): section is HTMLElement => section !== null,
+    );
+    if (sections.length === 0) return;
+
+    const updateActiveSection = () => {
+      const marker = Math.max(72, window.innerHeight * 0.3);
+      const currentSection = sections
+        .filter((section) => section.getBoundingClientRect().top <= marker)
+        .at(-1);
+      setActiveSection(currentSection?.id ?? null);
+    };
+
+    const observer = new IntersectionObserver(updateActiveSection, {
+      rootMargin: "-72px 0px -70% 0px",
+      threshold: 0,
+    });
+    sections.forEach((section) => observer.observe(section));
+    updateActiveSection();
+
+    return () => observer.disconnect();
+  }, []);
+
+  const handleMobileNavigationKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && mobileNavigationOpen) {
+      setMobileNavigationOpen(false);
+      mobileNavigationButtonRef.current?.focus();
+    }
+  };
+
+  const handleMobileSectionNavigation = (event: MouseEvent<HTMLAnchorElement>) => {
+    handleSectionNavigation(event);
+    setMobileNavigationOpen(false);
+  };
+
+  const sectionLinkClassName = (href: string, mobile = false) =>
+    cn(
+      "relative rounded-md px-2 py-2 text-sm transition-[color,background-color] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-current after:transition-transform after:duration-200 after:ease-out after:content-[''] motion-reduce:after:transition-none",
+      mobile ? "px-3 hover:bg-secondary" : "lg:px-3",
+      activeSection === href.slice(1)
+        ? "text-foreground after:scale-x-100"
+        : "text-muted-foreground hover:text-foreground hover:after:scale-x-100",
+    );
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
@@ -117,36 +169,76 @@ function Landing() {
           <Logo />
           <nav aria-label="Page sections" className="col-start-2 hidden items-center justify-self-center gap-0 lg:flex xl:gap-1">
             {NAV.map((n) => (
-              <a key={n.href} href={n.href} onClick={handleSectionNavigation} className="rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:px-3">
+              <a
+                key={n.href}
+                href={n.href}
+                onClick={handleSectionNavigation}
+                aria-current={activeSection === n.href.slice(1) ? "location" : undefined}
+                className={sectionLinkClassName(n.href)}
+              >
                 {n.label}
               </a>
             ))}
           </nav>
-          <details className="relative col-start-2 justify-self-center lg:hidden">
-            <summary aria-label="Toggle section navigation" className="grid size-9 cursor-pointer list-none place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <div
+            className="relative col-start-2 justify-self-center lg:hidden"
+            onKeyDown={handleMobileNavigationKeyDown}
+          >
+            <button
+              ref={mobileNavigationButtonRef}
+              type="button"
+              aria-label="Toggle section navigation"
+              aria-expanded={mobileNavigationOpen}
+              aria-controls="mobile-section-navigation"
+              onClick={() => setMobileNavigationOpen((open) => !open)}
+              className="grid size-9 place-items-center rounded-md text-muted-foreground transition-[color,background-color] duration-200 ease-out hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            >
               <Menu className="size-5" aria-hidden="true" />
-            </summary>
-            <nav aria-label="Page sections" className="absolute left-1/2 top-full z-50 mt-2 flex min-w-48 -translate-x-1/2 flex-col rounded-lg border bg-background p-1 shadow-lg">
+            </button>
+            <nav
+              id="mobile-section-navigation"
+              aria-label="Page sections"
+              aria-hidden={!mobileNavigationOpen}
+              inert={!mobileNavigationOpen}
+              className={cn(
+                "absolute left-1/2 top-full z-50 mt-2 flex min-w-48 -translate-x-1/2 flex-col rounded-lg border bg-background p-1 shadow-lg transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none",
+                mobileNavigationOpen
+                  ? "visible translate-y-0 opacity-100"
+                  : "invisible -translate-y-1 opacity-0 pointer-events-none",
+              )}
+            >
               {NAV.map((n) => (
-                <a key={n.href} href={n.href} onClick={handleSectionNavigation} className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <a
+                  key={n.href}
+                  href={n.href}
+                  onClick={handleMobileSectionNavigation}
+                  aria-current={activeSection === n.href.slice(1) ? "location" : undefined}
+                  className={sectionLinkClassName(n.href, true)}
+                >
                   {n.label}
                 </a>
               ))}
             </nav>
-          </details>
+          </div>
           <div
             aria-busy={!navigationReady}
             className="col-start-3 flex min-w-40 shrink-0 items-center justify-end gap-3 whitespace-nowrap max-sm:[&>a]:px-2 sm:min-w-64"
           >
             {navigationReady && (
               <>
-                <InstallAppButton className="inline-flex size-9 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:w-auto sm:px-3" />
+                <InstallAppButton className="inline-flex size-9 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-[color,background-color,border-color] duration-200 ease-out hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:h-10 sm:w-auto sm:px-3" />
                 {authStatus === "anonymous" && (
-                  <Link to="/auth" className="rounded-lg px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link
+                    to="/auth"
+                    className="rounded-lg px-3 py-2 text-sm font-semibold text-foreground transition-[color,background-color,border-color] duration-200 ease-out hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                  >
                     Sign in
                   </Link>
                 )}
-                <Link to={cta} className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-ink-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link
+                  to={cta}
+                  className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-ink-foreground transition-[color,background-color,border-color] duration-200 ease-out hover:bg-ink/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+                >
                   {signedIn ? "Open workspace" : "Get started"}
                 </Link>
               </>
