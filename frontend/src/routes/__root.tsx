@@ -20,6 +20,7 @@ import { MAINTENANCE_EVENT, SESSION_ENDED_EVENT } from "@/services/api";
 import { Logo } from "@/components/brand";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "@/components/theme-provider";
+import { PwaManager } from "@/components/pwa-manager";
 
 function NotFoundComponent() {
   return (
@@ -66,6 +67,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#5847f5" },
       { title: "CareerOS — Your career journey, organized intelligently" },
       { name: "description", content: "Discover roles, close skill gaps, follow a roadmap and track applications in one career workspace." },
       { property: "og:type", content: "website" },
@@ -76,6 +78,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico?v=c661ad68", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
       { rel: "icon", href: "/favicon-16x16.png?v=c661ad68", type: "image/png", sizes: "16x16" },
       { rel: "icon", href: "/favicon-32x32.png?v=c661ad68", type: "image/png", sizes: "32x32" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -129,8 +133,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <MaintenanceGate><Outlet /></MaintenanceGate>
-        <Toaster />
+        <PwaManager>
+          <MaintenanceGate><Outlet /></MaintenanceGate>
+          <Toaster />
+        </PwaManager>
       </ThemeProvider>
     </QueryClientProvider>
   );

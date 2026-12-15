@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -24,8 +23,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/brand";
+import { InstallAppButton } from "@/components/pwa-manager";
+import { usePwa } from "@/components/pwa-context";
 import { LandingFooter } from "@/components/landing-footer";
-import { auth } from "@/services/backend";
+import { useLandingAuthStatus } from "@/hooks/use-landing-auth-status";
 import { PUBLIC_PRICING_PLANS } from "@/lib/public-pricing";
 import { cn } from "@/lib/utils";
 import bannerUrl from "@/assets/careeros-banner.png";
@@ -83,34 +84,43 @@ const PRINCIPLES = [
 ];
 
 function Landing() {
-  const [signedIn, setSignedIn] = useState(false);
-  useEffect(() => {
-    auth.hasSession().then(setSignedIn).catch(() => setSignedIn(false));
-  }, []);
+  const authStatus = useLandingAuthStatus();
+  const { isReady: pwaReady } = usePwa();
+  const signedIn = authStatus === "authenticated";
+  const authReady = authStatus !== "loading";
+  const navigationReady = authReady && pwaReady;
   const cta = signedIn ? "/dashboard" : "/auth";
   const ctaLabel = signedIn ? "Open workspace" : "Get started";
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 max-sm:[&>.careeros-logo]:w-20 sm:gap-4 sm:px-6">
           <Logo />
-          <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Page sections" className="col-start-2 hidden items-center justify-self-center gap-0 md:flex lg:gap-1">
             {NAV.map((n) => (
-              <a key={n.href} href={n.href} className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <a key={n.href} href={n.href} className="rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:px-3">
                 {n.label}
               </a>
             ))}
           </nav>
-          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap max-sm:[&>a]:px-2">
-            {!signedIn && (
-              <Link to="/auth" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                Sign in
-              </Link>
+          <div
+            aria-busy={!navigationReady}
+            className="col-start-3 flex min-w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap max-sm:[&>a]:px-2 sm:min-w-64"
+          >
+            {navigationReady && (
+              <>
+                <InstallAppButton className="inline-flex size-9 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:w-auto sm:px-3" />
+                {authStatus === "anonymous" && (
+                  <Link to="/auth" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    Sign in
+                  </Link>
+                )}
+                <Link to={cta} className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-ink-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                  {signedIn ? "Open workspace" : "Get started"}
+                </Link>
+              </>
             )}
-            <Link to={cta} className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-ink-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-              {signedIn ? "Open workspace" : "Get started"}
-            </Link>
           </div>
         </div>
       </header>
@@ -205,7 +215,7 @@ function Landing() {
         </section>
 
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y bg-surface">
-          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
+          <div className="mx-auto max-w-6xl px-5 py-14 sm:px-6 sm:py-16">
             <div className="mx-auto max-w-2xl text-center">
               <p className="eyebrow">Pricing &amp; Plans</p>
               <h2 id="pricing-title" className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl">
@@ -216,7 +226,7 @@ function Landing() {
               </p>
             </div>
 
-            <div className="mx-auto mt-10 grid max-w-[960px] items-stretch gap-5 md:grid-cols-2">
+            <div className="mx-auto mt-8 grid max-w-[860px] items-stretch gap-5 lg:grid-cols-2 lg:gap-6">
               {PUBLIC_PRICING_PLANS.map((plan) => (
                 <PricingCard
                   key={plan.id}
@@ -283,10 +293,10 @@ function PricingCard({
 }) {
   return (
     <article className={cn(
-      "flex h-full flex-col rounded-2xl border bg-card p-6 shadow-soft sm:p-8",
+      "flex h-full flex-col rounded-2xl border bg-card p-6 shadow-soft",
       premium && "border-primary/70 shadow-float",
     )}>
-      <div className="flex min-h-6 items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h3 className="text-lg font-semibold">{title}</h3>
         {premium && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
@@ -294,16 +304,16 @@ function PricingCard({
           </span>
         )}
       </div>
-      <p className="mt-3 min-h-10 text-sm leading-relaxed text-muted-foreground">{description}</p>
-      <div className="mt-6 min-h-[76px]">
-        <p className="font-display text-4xl font-bold tracking-tight sm:text-5xl">{price}</p>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
+      <div className="mt-4">
+        <p className="font-display text-[2.5rem] leading-none font-bold tracking-tight sm:text-5xl">{price}</p>
         {interval ? (
-          <p className="mt-2 text-xs text-muted-foreground">{interval}</p>
+          <p className="mt-1 whitespace-pre-line text-xs leading-5 text-muted-foreground">{interval}</p>
         ) : (
-          <p className="mt-2 text-xs text-muted-foreground">Free forever</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Free forever</p>
         )}
       </div>
-      <ul className="mt-5 flex-1 space-y-3 border-t pt-5 text-sm">
+      <ul className="mt-4 flex-1 space-y-2.5 border-t pt-4 text-sm">
         {features.map((feature) => (
           <li key={feature} className="flex items-start gap-2.5 leading-relaxed">
             <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
@@ -314,7 +324,7 @@ function PricingCard({
       <Link
         to={actionTo}
         className={cn(
-          "mt-7 inline-flex h-11 w-full items-center justify-center rounded-lg px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+          "mt-5 inline-flex h-11 w-full items-center justify-center rounded-lg px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           premium
             ? "bg-primary text-primary-foreground shadow-soft hover:opacity-90"
             : "border bg-background hover:bg-secondary",
