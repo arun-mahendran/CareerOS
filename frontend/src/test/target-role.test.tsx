@@ -351,6 +351,7 @@ it("keeps profile edits in sync and uses the confirmed role for new resumes", as
   await trigger("Data Engineer");
   await act(() => router.navigate({ to: "/resumes" }));
   fireEvent.click(await screen.findByRole("button", { name: "New resume" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create resume" }));
   await waitFor(() =>
     expect(createResume).toHaveBeenCalledWith(
       expect.objectContaining({ target_role: "Data Engineer" }),

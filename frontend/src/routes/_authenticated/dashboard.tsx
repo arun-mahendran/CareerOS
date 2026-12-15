@@ -92,7 +92,7 @@ function Dashboard() {
               return (
                 <div key={j.id} className="lift relative flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-soft animate-rise" style={{ animationDelay: `${200 + i * 80}ms` }}>
                   <div className="flex min-w-0 items-start gap-3">
-                    <CompanyMark name={j.company} logo={company?.logo} />
+                    <CompanyMark name={j.company} {...(company ? { logo: company.logo } : {})} />
                     <div className="min-w-0 flex-1">
                       <Link to="/jobs/$jobId" params={{ jobId: j.id }} className="block min-w-0">
                         <p className="line-clamp-2 break-words text-sm font-semibold leading-5 hover:text-primary [overflow-wrap:anywhere]">{j.title}</p>

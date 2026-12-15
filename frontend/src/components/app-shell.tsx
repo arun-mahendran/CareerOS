@@ -27,6 +27,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
+  type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { AiAssistantPanel } from "@/components/ai-assistant-panel";
@@ -58,8 +59,12 @@ import {
 } from "@/components/ui/tooltip";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import type { FileRoutesByTo } from "@/routeTree.gen";
 
-const NAV_GROUPS = [
+type NavigationItem = { to: keyof FileRoutesByTo; label: string; icon: LucideIcon };
+type NavigationGroup = { label: string; items: NavigationItem[] };
+
+const NAV_GROUPS: NavigationGroup[] = [
   {
     label: "Navigate",
     items: [
@@ -93,17 +98,17 @@ const NAV_GROUPS = [
       { to: "/premium", label: "Premium", icon: Sparkles },
     ],
   },
-] as const;
-const NAV = NAV_GROUPS.flatMap(({ items }) => items);
+];
+const NAV: NavigationItem[] = NAV_GROUPS.flatMap(({ items }) => items);
 
-const ADMIN_NAV_ITEMS = [
+const ADMIN_NAV_ITEMS: NavigationItem[] = [
   { to: "/admin", label: "Admin home", icon: ShieldCheck },
   { to: "/jobs", label: "Job catalog", icon: Compass },
   { to: "/companies", label: "Companies", icon: Building2 },
   { to: "/learning", label: "Resources", icon: BookOpen },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/settings", label: "Settings", icon: Settings },
-] as const;
+];
 
 function SidebarNavigation({
   collapsed = false,

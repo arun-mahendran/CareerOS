@@ -15,6 +15,11 @@ export type ResumeRecord = {
   updated_at: string;
 };
 
+export type ResumeCreateInput = Partial<Omit<ResumeRecord, "id" | "updated_at">> & {
+  /** Backend-only creation control; the backend generates the title when true. */
+  auto_name?: boolean;
+};
+
 // The generated types don't include this table yet.
 const table = () => db.from("resumes");
 const COLS = "id, title, target_role, template, target_job_id, data, updated_at";
@@ -28,8 +33,8 @@ export const resumesQuery = queryOptions({
   },
 });
 
-export async function createResume(input: Partial<Omit<ResumeRecord, "id" | "updated_at">>): Promise<ResumeRecord> {
-  const { auto_name, ...resumeInput } = input as typeof input & { auto_name?: boolean };
+export async function createResume(input: ResumeCreateInput): Promise<ResumeRecord> {
+  const { auto_name, ...resumeInput } = input;
   if (USE_API) {
     const [created] = await request<ResumeRecord[]>("/data/resumes", {
       method: "POST",
