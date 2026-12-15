@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { AlertCircle, BellRing, Briefcase, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Compass, ExternalLink, FileText, Info, KanbanSquare, List, MessagesSquare, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, Trophy, X } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { CompanyMark } from "@/components/brand";
@@ -54,7 +55,7 @@ function useApps() {
   const update = useMutation({
     mutationFn: ({ a, patch }: { a: Application; patch: Partial<AppInput> }) => updateApplication(a, patch),
     onSuccess: refresh,
-    onError: () => toast.error("Couldn't save that change. Try again."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save that change. Try again."); },
   });
   return { q, update, refresh };
 }
@@ -176,7 +177,7 @@ function Applications() {
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Delete this application?</AlertDialogTitle><AlertDialogDescription>{del?.title} at {del?.company}, with its notes and history, will be removed from your organizer.</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={async () => { if (!del) return; try { await deleteApplication(del.id); setDetail(null); refresh(); toast.success("Application deleted"); } catch { toast.error("Couldn't delete. Try again."); } }}>Delete</AlertDialogAction>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={async () => { if (!del) return; try { await deleteApplication(del.id); setDetail(null); refresh(); toast.success("Application deleted"); } catch (error) { if (!isMaintenanceRejection(error)) toast.error("Couldn't delete. Try again."); } }}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -343,7 +344,7 @@ function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; ed
       toast.success(edit ? "Application updated" : "Application added");
       onSaved(); onClose();
     } catch (x) {
-      toast.error((x as Error).message || "Couldn't save. Try again.");
+      if (!isMaintenanceRejection(x)) toast.error((x as Error).message || "Couldn't save. Try again.");
     } finally { setBusy(false); }
   }
 

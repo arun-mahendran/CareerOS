@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Briefcase, Building2, Check, ExternalLink, Globe, MapPin, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { PageHeader } from "@/components/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -136,7 +137,7 @@ function FollowButton({ c }: { c: Company }) {
       qc.setQueryData<JobCatalog>(jobCatalogQuery.queryKey, (cur) => cur && { ...cur, companies: cur.companies.map((x) => (x.id === c.id ? { ...x, followed: !c.followed } : x)) });
       toast.success(c.followed ? `Unfollowed ${c.name}` : `Following ${c.name}`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't update follow status."),
+    onError: (e) => { if (!isMaintenanceRejection(e)) toast.error(e instanceof Error ? e.message : "Couldn't update follow status."); },
   });
   return (
     <button type="button" onClick={() => m.mutate()} disabled={m.isPending || !USE_API} aria-pressed={c.followed}

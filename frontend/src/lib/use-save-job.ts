@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { db } from "@/services/backend";
 import { savedJobsQuery, getUserId } from "@/lib/user-data";
 import type { Job } from "@/lib/data";
@@ -20,7 +21,7 @@ export function useSavedJobs() {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["saved_jobs"] }),
-    onError: (e) => toast.error((e as Error).message),
+    onError: (e) => { if (!isMaintenanceRejection(e)) toast.error((e as Error).message); },
   });
 
   const remove = useMutation({

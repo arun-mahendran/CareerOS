@@ -38,8 +38,17 @@ export class ApiError extends Error {
   }
 }
 
+export function isMaintenanceRejection(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { status?: unknown; code?: unknown };
+  return candidate.status === 503 && candidate.code === "MAINTENANCE_MODE";
+}
+
 export function retryTransientApiRequest(failureCount: number, error: unknown): boolean {
-  return failureCount < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500);
+  return failureCount < 1
+    && error instanceof ApiError
+    && error.code !== "MAINTENANCE_MODE"
+    && (error.status === 0 || error.status >= 500);
 }
 
 const FRIENDLY: Record<number, string> = {
@@ -52,7 +61,14 @@ const FRIENDLY: Record<number, string> = {
   500: "Something went wrong. Please try again.",
 };
 
-type Opts = { method?: string; body?: unknown; query?: Record<string, string | number | boolean | undefined> | undefined; raw?: boolean; auth?: boolean };
+type Opts = {
+  method?: string;
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined> | undefined;
+  raw?: boolean;
+  auth?: boolean;
+  maintenanceAction?: "save";
+};
 
 let refreshing: Promise<boolean> | null = null;
 async function tryRefresh(): Promise<boolean> {
@@ -71,7 +87,7 @@ async function tryRefresh(): Promise<boolean> {
             const j = (await r.json()) as { error?: { code?: string; details?: Record<string, unknown> } };
             if (j.error?.code === "MAINTENANCE_MODE" && typeof window !== "undefined") {
               window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, {
-                detail: { ...j.error.details, enabled: true, method: "POST" },
+                detail: { ...j.error.details, enabled: true, method: "POST", saveRejected: false },
               }));
             }
           } catch { /* preserve the refresh failure behavior for non-JSON responses */ }
@@ -127,7 +143,12 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
           ? error.details as Record<string, unknown>
           : {};
         window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, {
-          detail: { ...state, method: o.method ?? "GET" },
+          detail: {
+            ...state,
+            method: o.method ?? "GET",
+            path,
+            saveRejected: o.maintenanceAction === "save" && state["rejected_before_handler"] === true,
+          },
         }));
       }
     } catch { /* non-JSON */ }
@@ -141,8 +162,9 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
 
 const get = <T>(p: string, query?: Opts["query"]) => request<T>(p, { query });
 const post = <T>(p: string, body?: unknown, query?: Opts["query"]) => request<T>(p, { method: "POST", body, query });
-const put = <T>(p: string, body?: unknown) => request<T>(p, { method: "PUT", body });
-const del = <T = void>(p: string) => request<T>(p, { method: "DELETE" });
+const savePost = <T>(p: string, body?: unknown) => request<T>(p, { method: "POST", body, maintenanceAction: "save" });
+const put = <T>(p: string, body?: unknown) => request<T>(p, { method: "PUT", body, maintenanceAction: "save" });
+const del = <T = void>(p: string) => request<T>(p, { method: "DELETE", maintenanceAction: "save" });
 
 export type Role = "CANDIDATE" | "ADMIN";
 export type ApiUser = { id: string; email: string; role: Role; full_name: string | null; avatar_url: string | null; target_role: string | null; onboarded: boolean };
@@ -159,19 +181,19 @@ export const api = {
   profile: {
     get: () => get("/profile"),
     update: (b: unknown) => put("/profile", b),
-    completeOnboarding: (target_role: string) => post<ApiProfile>("/profile/onboarding", { target_role }),
+    completeOnboarding: (target_role: string) => savePost<ApiProfile>("/profile/onboarding", { target_role }),
     list: (section: "education" | "experience" | "projects" | "certifications" | "skills") => get(`/profile/${section}`),
-    add: (section: string, b: unknown) => post(`/profile/${section}`, b),
+    add: (section: string, b: unknown) => savePost(`/profile/${section}`, b),
     update_item: (section: string, id: string, b: unknown) => put(`/profile/${section}/${id}`, b),
     remove: (section: string, id: string) => del(`/profile/${section}/${id}`),
   },
-  careerGoals: { list: () => get("/career-goals"), create: (b: unknown) => post("/career-goals", b), update: (id: string, b: unknown) => put(`/career-goals/${id}`, b) },
+  careerGoals: { list: () => get("/career-goals"), create: (b: unknown) => savePost("/career-goals", b), update: (id: string, b: unknown) => put(`/career-goals/${id}`, b) },
   jobs: {
     list: (q?: Opts["query"]) => get("/jobs", q),
     search: (q: string, page = 1) => get("/jobs/search", { q, page }),
     get: (id: string) => get(`/jobs/${id}`),
     match: (id: string) => get(`/jobs/${id}/match`),
-    save: (id: string) => post<void>(`/jobs/${id}/save`),
+    save: (id: string) => savePost<void>(`/jobs/${id}/save`),
     unsave: (id: string) => del(`/jobs/${id}/save`),
     saved: () => get("/jobs/saved"),
   },
@@ -179,7 +201,7 @@ export const api = {
     list: (q?: string) => get("/companies", { q }),
     get: (id: string) => get(`/companies/${id}`),
     jobs: (id: string) => get(`/companies/${id}/jobs`),
-    follow: (id: string) => post<void>(`/companies/${id}/follow`),
+    follow: (id: string) => savePost<void>(`/companies/${id}/follow`),
     unfollow: (id: string) => del(`/companies/${id}/follow`),
     followed: () => get("/companies/followed"),
   },
@@ -189,7 +211,7 @@ export const api = {
     get: (id: string) => get(`/skill-gaps/${id}`),
   },
   roadmaps: {
-    generate: (b: { target_role?: string; skill_gap_id?: string; desired_skills?: string[] }) => post("/roadmaps/generate", b),
+    generate: (b: { target_role?: string; skill_gap_id?: string; desired_skills?: string[] }) => savePost("/roadmaps/generate", b),
     list: () => get("/roadmaps"),
     get: (id: string) => get(`/roadmaps/${id}`),
     progress: (id: string, completed_item_ids: string[]) => put(`/roadmaps/${id}/progress`, { completed_item_ids }),
@@ -199,44 +221,48 @@ export const api = {
     list: (q?: { category?: string; difficulty?: string }) => get("/resources", q),
     get: (id: string) => get(`/resources/${id}`),
     recommended: () => get("/resources/recommended"),
-    bookmark: (id: string, progress?: number) => post(`/resources/${id}/bookmark`, progress === undefined ? undefined : { progress }),
+    bookmark: (id: string, progress?: number) => savePost(`/resources/${id}/bookmark`, progress === undefined ? undefined : { progress }),
     unbookmark: (id: string) => del(`/resources/${id}/bookmark`),
   },
   resumes: {
     list: () => get("/resumes"),
-    create: (b: unknown) => post("/resumes", b),
+    create: (b: unknown) => savePost("/resumes", b),
     get: (id: string) => get(`/resumes/${id}`),
     update: (id: string, b: unknown) => put(`/resumes/${id}`, b),
     remove: (id: string) => del(`/resumes/${id}`),
-    tailor: (id: string, job_id: string) => post(`/resumes/${id}/tailor`, { job_id }),
+    tailor: (id: string, job_id: string) => savePost(`/resumes/${id}/tailor`, { job_id }),
     analyze: (id: string, job_id?: string) => post(`/resumes/${id}/analyze`, undefined, { job_id }),
     exportPdf: (id: string) => request<Blob>(`/resumes/${id}/export/pdf`, { method: "POST", raw: true }),
     exportDocx: (id: string) => request<Blob>(`/resumes/${id}/export/docx`, { method: "POST", raw: true }),
   },
   interviews: {
     list: () => get("/interviews"),
-    create: (b: unknown) => post("/interviews", b),
+    create: (b: unknown) => savePost("/interviews", b),
     get: (id: string) => get(`/interviews/${id}`),
     questions: (id: string, count = 8) => post(`/interviews/${id}/questions`, { count }),
-    mock: (id: string, question_id: string, answer: string) => post(`/interviews/${id}/mock`, { question_id, answer }),
+    mock: (id: string, question_id: string, answer: string) => savePost(`/interviews/${id}/mock`, { question_id, answer }),
     feedback: (id: string, question_id: string, answer: string) => post(`/interviews/${id}/feedback`, { question_id, answer }),
   },
   applications: {
     list: () => get("/applications"),
-    create: (b: unknown) => post("/applications", b),
+    create: (b: unknown) => savePost("/applications", b),
     get: (id: string) => get(`/applications/${id}`),
     update: (id: string, b: unknown) => put(`/applications/${id}`, b),
     remove: (id: string) => del(`/applications/${id}`),
     status: (id: string, status: AppStatus) => put(`/applications/${id}/status`, { status }),
-    note: (id: string, body: string) => post(`/applications/${id}/notes`, { body }),
+    note: (id: string, body: string) => savePost(`/applications/${id}/notes`, { body }),
   },
   calendar: {
     list: (start?: string, end?: string) => get("/calendar/events", { start, end }),
-    create: (b: unknown) => post("/calendar/events", b),
+    create: (b: unknown) => savePost("/calendar/events", b),
     update: (id: string, b: unknown) => put(`/calendar/events/${id}`, b),
     remove: (id: string) => del(`/calendar/events/${id}`),
   },
-  notifications: { list: (unread = false) => get("/notifications", { unread }), read: (id: string) => put(`/notifications/${id}/read`), readAll: () => put("/notifications/read-all") },
+  notifications: {
+    list: (unread = false) => get("/notifications", { unread }),
+    read: (id: string) => request(`/notifications/${id}/read`, { method: "PUT", maintenanceAction: "save" }),
+    readAll: () => request<void>("/notifications/read-all", { method: "PUT", maintenanceAction: "save" }),
+  },
   analytics: { summary: () => get("/analytics/dashboard"), applications: () => get("/analytics/applications"), skills: () => get("/analytics/skills"), activity: () => get("/analytics/activity") },
   dashboard: () => get("/dashboard"),
   admin: {

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({
@@ -50,7 +51,7 @@ function ProfileContent() {
       setTimeout(() => setSaved(false), 2000);
       toast.success("Profile updated");
     },
-    onError: () => toast.error("Could not save your profile. Try again."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Could not save your profile. Try again."); },
   });
 
   function save() {

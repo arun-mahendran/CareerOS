@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import {
   AlertCircle,
   Check,
@@ -232,7 +233,7 @@ function ResumeList() {
     onError: (error) => {
       if (error instanceof Error && error.message === duplicateResumeNameMessage) {
         setNewTitleError(error.message);
-      } else {
+      } else if (!isMaintenanceRejection(error)) {
         toast.error("Couldn't create the resume. Try again.");
       }
     },
@@ -742,8 +743,8 @@ function ResumeList() {
                   await deleteResume(deleting.id);
                   qc.invalidateQueries({ queryKey: ["resumes"] });
                   toast.success("Resume deleted");
-                } catch {
-                  toast.error("Couldn't delete. Try again.");
+                } catch (error) {
+                  if (!isMaintenanceRejection(error)) toast.error("Couldn't delete. Try again.");
                 }
               }}
             >

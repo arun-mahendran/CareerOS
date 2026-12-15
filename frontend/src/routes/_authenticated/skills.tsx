@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { BookOpen, Briefcase, ChevronDown, ClipboardCheck, ExternalLink, Info, Map as MapIcon, Plus, Target } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -69,7 +70,7 @@ function Skills() {
       qc.invalidateQueries({ queryKey: ["roadmap_prefs"] });
       toast.success(added.length ? `Added ${added.join(", ")} to your roadmap priorities` : "Already prioritised in your roadmap");
     },
-    onError: () => toast.error("Couldn't update your roadmap. Please try again."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't update your roadmap. Please try again."); },
   });
 
   if (profile.isLoading || skillsQ.isLoading || catalog.isLoading) {
@@ -311,7 +312,7 @@ function SkillSheet({ r, onClose, added, busy, onAdd }: { r: Analyzed | null; on
   const save = useMutation({
     mutationFn: (level: number) => saveSkillLevels([{ skill: r!.skill, level }]),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["user_skills"] }); toast.success("Skill level saved"); },
-    onError: () => toast.error("Couldn't save your skill level."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save your skill level."); },
   });
   const objectives = r ? Array.from(new Set(r.activities.flatMap((a) => a.objectives))).slice(0, 6) : [];
   const concepts = r ? Array.from(new Set(r.activities.flatMap((a) => a.concepts))).slice(0, 8) : [];
@@ -406,7 +407,7 @@ function AssessDialog({ open, onOpenChange, items }: { open: boolean; onOpenChan
   const m = useMutation({
     mutationFn: () => saveSkillLevels(Object.entries(vals).map(([skill, level]) => ({ skill, level }))),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["user_skills"] }); toast.success("Skill profile updated"); onOpenChange(false); },
-    onError: () => toast.error("Couldn't save your skills."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save your skills."); },
   });
   return (
     <Dialog open={open} onOpenChange={(o) => { if (o) setVals(Object.fromEntries(items.filter((i) => i.current !== undefined).map((i) => [i.skill, i.current!]))); onOpenChange(o); }}>
@@ -439,7 +440,7 @@ function RoleDialog({ open, onOpenChange, current, onDone }: { open: boolean; on
   const [pick, setPick] = useState(current ?? TARGET_ROLE_NAMES[0]!);
   const m = useProfileUpdate({
     onSuccess: (role) => { toast.success(`Target role set to ${role}`); onOpenChange(false); onDone(); },
-    onError: () => toast.error("Couldn't update your target role."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't update your target role."); },
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

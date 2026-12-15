@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import {
   BookOpen, Check, ChevronDown, CircleDot, Clock, ExternalLink, Flag, Hammer, Lock, PlayCircle, RotateCcw,
   Search, Settings2, SkipForward, Target, Timer, Wrench,
@@ -61,13 +62,13 @@ function RoadmapPage() {
   const status = useMutation({
     mutationFn: ({ id, s }: { id: string; s: ItemStatus }) => setItemStatus(id, s),
     onSuccess: (_d, v) => { if (v.s === "completed") toast.success("Marked complete"); },
-    onError: () => toast.error("Couldn't save your progress. Please try again."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save your progress. Please try again."); },
     onSettled: () => { qc.invalidateQueries({ queryKey: ["roadmap_progress_full"] }); qc.invalidateQueries({ queryKey: ["roadmap_progress"] }); },
   });
   const log = useMutation({
     mutationFn: ({ id, m }: { id: string; m: number }) => logStudyTime(id, m),
     onSuccess: () => toast.success("Study time logged"),
-    onError: () => toast.error("Couldn't log study time."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't log study time."); },
     onSettled: () => qc.invalidateQueries({ queryKey: ["roadmap_study_logs"] }),
   });
 
@@ -467,7 +468,7 @@ function RoleDialog({ open, onOpenChange, current, plan }: { open: boolean; onOp
   const [pick, setPick] = useState<string>(current ?? TARGET_ROLE_NAMES[0]!);
   const m = useProfileUpdate({
     onSuccess: (role) => { toast.success(`Roadmap rebuilt for ${role}`); onOpenChange(false); },
-    onError: () => toast.error("Couldn't update your target role."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't update your target role."); },
   });
   const next = findRoadmap(pick);
   const nextIds = new Set(next?.phases.flatMap((p) => p.activities) ?? []);
@@ -506,7 +507,7 @@ function CustomizeDialog({ open, onOpenChange, prefs, role, plan, onRole, gapOf 
   const m = useMutation({
     mutationFn: () => savePrefs(p),
     onSuccess: () => { toast.success("Preferences saved"); qc.invalidateQueries({ queryKey: ["roadmap_prefs"] }); onOpenChange(false); },
-    onError: () => toast.error("Couldn't save your preferences."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save your preferences."); },
   });
   const field = "h-9 w-full rounded-lg border bg-card px-3 text-sm";
   return (

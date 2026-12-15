@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,8 +19,8 @@ function Notifications() {
   const query = useQuery(notificationsQuery);
   const unread = useUnreadNotifications();
   const refresh = () => qc.invalidateQueries({ queryKey: ["notifications"] });
-  const read = useMutation({ mutationFn: notifications.read, onSuccess: refresh, onError: () => toast.error("Couldn't mark that notification as read. Try again.") });
-  const readAll = useMutation({ mutationFn: notifications.readAll, onSuccess: refresh, onError: () => toast.error("Couldn't mark notifications as read. Try again.") });
+  const read = useMutation({ mutationFn: notifications.read, onSuccess: refresh, onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't mark that notification as read. Try again."); } });
+  const readAll = useMutation({ mutationFn: notifications.readAll, onSuccess: refresh, onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't mark notifications as read. Try again."); } });
   const items = query.data ?? [];
 
   return (

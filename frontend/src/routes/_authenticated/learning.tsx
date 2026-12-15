@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { Bookmark, BookmarkCheck, Check, Clock, ExternalLink, Map as MapIcon, MessagesSquare, Search, Target } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,7 +47,7 @@ function Learning() {
   const mut = useMutation({
     mutationFn: ({ r, patch }: { r: LibResource; patch: Partial<Pick<ResourceProgress, "saved" | "status">> }) => updateResource(r.url, patch, prog.get(r.url)),
     onSuccess: (_d, v) => toast.success(v.patch.saved === true ? "Saved to your library" : v.patch.saved === false ? "Removed from saved" : v.patch.status === "completed" ? "Marked as completed" : "Progress updated"),
-    onError: () => toast.error("Couldn't save that change. Please try again."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't save that change. Please try again."); },
     onSettled: () => qc.invalidateQueries({ queryKey: ["learning_resource_progress"] }),
   });
   const toggleSave = (r: LibResource) => mut.mutate({ r, patch: { saved: !prog.get(r.url)?.saved } });

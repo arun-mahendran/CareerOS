@@ -18,6 +18,7 @@ describe("API query retry policy", () => {
     expect(retryTransientApiRequest(0, new ApiError(0, "offline"))).toBe(true);
     expect(retryTransientApiRequest(0, new ApiError(503, "unavailable"))).toBe(true);
     expect(retryTransientApiRequest(1, new ApiError(503, "unavailable"))).toBe(false);
+    expect(retryTransientApiRequest(0, new ApiError(503, "maintenance", undefined, "MAINTENANCE_MODE"))).toBe(false);
   });
 
   it("does not retry authorization, missing-record, or unknown errors", () => {
@@ -108,6 +109,34 @@ describe("API query retry policy", () => {
     await expect(request("/maintenance", { auth: false })).rejects.toMatchObject({ status: 503, code: "MAINTENANCE_MODE" });
     expect(received).toHaveLength(1);
     expect((received[0] as CustomEvent).detail).toMatchObject({ enabled: true });
+    window.removeEventListener(MAINTENANCE_EVENT, handler);
+  });
+
+  it("marks only confirmed pre-handler save rejections for the maintenance warning", async () => {
+    const received: CustomEvent[] = [];
+    const handler = (event: Event) => received.push(event as CustomEvent);
+    window.addEventListener(MAINTENANCE_EVENT, handler);
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+      error: {
+        status: 503,
+        code: "MAINTENANCE_MODE",
+        details: { enabled: true, rejected_before_handler: true },
+      },
+      }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        error: {
+          status: 503,
+          code: "MAINTENANCE_MODE",
+          details: { enabled: true, rejected_before_handler: true },
+        },
+      }), { status: 503 })));
+
+    await expect(request("/save", { method: "POST", maintenanceAction: "save", auth: false })).rejects.toMatchObject({ code: "MAINTENANCE_MODE" });
+    await expect(request("/auth/login", { method: "POST", auth: false })).rejects.toMatchObject({ code: "MAINTENANCE_MODE" });
+    expect(received).toHaveLength(2);
+    expect(received[0]?.detail.saveRejected).toBe(true);
+    expect(received[1]?.detail.saveRejected).toBe(false);
     window.removeEventListener(MAINTENANCE_EVENT, handler);
   });
 });

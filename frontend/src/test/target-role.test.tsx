@@ -135,6 +135,48 @@ function dashboard() {
   return page("/dashboard");
 }
 
+it("renders landing pricing without plan requests on mount, remount, or pricing navigation", async () => {
+  maintenanceStatusResponse = async () =>
+    Response.json({
+      enabled: true,
+      message: "Scheduled maintenance",
+      estimated_return_at: null,
+      support_email: null,
+    });
+  const first = page("/");
+  expect(
+    await screen.findByRole("heading", { name: "Invest in your next career move." }),
+  ).toBeVisible();
+  expect(screen.getByRole("heading", { name: "CareerOS Premium" })).toBeVisible();
+  expect(screen.getByText("\u20b999")).toBeVisible();
+  expect(calls.filter((call) => call.includes("/subscription/plans"))).toHaveLength(0);
+
+  const pricingLink = document.querySelector('a[href="#pricing"]');
+  expect(pricingLink).not.toBeNull();
+  fireEvent.click(pricingLink!);
+  expect(calls.filter((call) => call.includes("/subscription/plans"))).toHaveLength(0);
+  first.unmount();
+
+  const refreshed = page("/");
+  expect(
+    await screen.findByRole("heading", { name: "Invest in your next career move." }),
+  ).toBeVisible();
+  expect(calls.filter((call) => call.includes("/subscription/plans"))).toHaveLength(0);
+  refreshed.unmount();
+});
+
+it("keeps static landing pricing visible when the backend is unavailable", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Backend unavailable")));
+  page("/");
+  expect(
+    await screen.findByRole("heading", { name: "Invest in your next career move." }),
+  ).toBeVisible();
+  expect(screen.getByRole("heading", { name: "CareerOS Premium" })).toBeVisible();
+  expect(
+    screen.queryByText(/Plan details are unavailable|Loading current plan details/),
+  ).not.toBeInTheDocument();
+});
+
 function authPage(path = "/auth") {
   tokens.clear();
   auth.invalidate();
@@ -229,6 +271,20 @@ it("shows the maintenance page after an authenticated protected request reports 
   dashboard();
   expect(await screen.findByRole("heading", { name: "CareerOS is temporarily unavailable" })).toBeVisible();
   expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(0);
+});
+
+it("shows the save warning only when maintenance rejects a user save before the handler", async () => {
+  patch.mockResolvedValueOnce(Response.json({ error: {
+    status: 503,
+    message: "Maintenance active",
+    code: "MAINTENANCE_MODE",
+    details: { enabled: true, message: "Scheduled maintenance", rejected_before_handler: true },
+  } }, { status: 503 }));
+  dashboard();
+  await selectBackend();
+
+  expect(await screen.findByText("Your last action could not be saved due to maintenance. Please try again once CareerOS is available.")).toBeVisible();
+  expect(toast.error).not.toHaveBeenCalled();
 });
 
 it("does not treat an unrelated 503 as maintenance", async () => {

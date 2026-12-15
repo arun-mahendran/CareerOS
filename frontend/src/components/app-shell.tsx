@@ -40,6 +40,7 @@ import { hasUnreadNotifications } from "@/lib/notification-state";
 import { useSessionLogout } from "@/components/session-timeout";
 import { AdminShell } from "@/components/admin-shell";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -211,7 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const readinessScore = readiness(analyzed);
   const updateRole = useProfileUpdate({
     onSuccess: (targetRole) => toast.success(`Target role set to ${targetRole}`),
-    onError: () => toast.error("Couldn't update your target role."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't update your target role."); },
   });
 
   if (admin) return <AdminShell signOut={() => void signOut()}>{children}</AdminShell>;

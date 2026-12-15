@@ -72,6 +72,7 @@ def test_maintenance_blocks_protected_requests_with_identifiable_503(monkeypatch
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "MAINTENANCE_MODE"
     assert response.json()["error"]["details"]["enabled"] is True
+    assert response.json()["error"]["details"]["rejected_before_handler"] is True
 
 
 def test_status_endpoint_stays_available_and_unrelated_503_is_not_rewritten(monkeypatch):

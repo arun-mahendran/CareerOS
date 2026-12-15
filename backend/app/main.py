@@ -84,7 +84,7 @@ async def enforce_maintenance_mode(request: Request, call_next):
                     "status": 503,
                     "message": state["message"] or DEFAULT_MAINTENANCE_MESSAGE,
                     "code": "MAINTENANCE_MODE",
-                    "details": state,
+                    "details": {**state, "rejected_before_handler": True},
                 }
             },
         )

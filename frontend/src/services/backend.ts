@@ -223,7 +223,7 @@ export async function getUserId() {
 
 // ------------------------------------------------------------------ data
 
-type Result<T = any> = { data: T; error: { message: string; code?: string } | null };
+type Result<T = any> = { data: T; error: { message: string; status?: number; code?: string } | null };
 type Op = "select" | "insert" | "update" | "upsert" | "delete";
 
 /**
@@ -297,16 +297,17 @@ class ApiQuery implements PromiseLike<Result> {
       let data: any[] = [];
       if (this.op === "select") data = await request<any[]>(path, { query });
       else if (this.op === "insert")
-        data = await request<any[]>(path, { method: "POST", body: { rows: rows(this.body) } });
+        data = await request<any[]>(path, { method: "POST", body: { rows: rows(this.body) }, maintenanceAction: "save" });
       else if (this.op === "upsert")
         data = await request<any[]>(path, {
           method: "PUT",
           body: { rows: rows(this.body), on_conflict: this.conflict },
+          maintenanceAction: "save",
         });
       else if (this.op === "update")
-        data = await request<any[]>(path, { method: "PATCH", body: this.body, query });
+        data = await request<any[]>(path, { method: "PATCH", body: this.body, query, maintenanceAction: "save" });
       else {
-        await request(path, { method: "DELETE", query });
+        await request(path, { method: "DELETE", query, maintenanceAction: "save" });
         data = [];
       }
       if (this.one === "single")
@@ -321,7 +322,8 @@ class ApiQuery implements PromiseLike<Result> {
         data: null,
         error: {
           message: err.message,
-          code: err.status === 409 ? "23505" : String(err.status ?? ""),
+          status: err.status,
+          code: err.code ?? (err.status === 409 ? "23505" : String(err.status ?? "")),
         },
       };
     }

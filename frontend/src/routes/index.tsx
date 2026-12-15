@@ -25,7 +25,8 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { LandingFooter } from "@/components/landing-footer";
-import { auth, subscription, USE_API, type SubscriptionPlan } from "@/services/backend";
+import { auth } from "@/services/backend";
+import { PUBLIC_PRICING_PLANS } from "@/lib/public-pricing";
 import { cn } from "@/lib/utils";
 import bannerUrl from "@/assets/careeros-banner.png";
 import ctaCareerTeamUrl from "@/assets/cta-career-team.png";
@@ -83,22 +84,11 @@ const PRINCIPLES = [
 
 function Landing() {
   const [signedIn, setSignedIn] = useState(false);
-  const [plans, setPlans] = useState<SubscriptionPlan[] | null>(null);
-  const [plansUnavailable, setPlansUnavailable] = useState(false);
   useEffect(() => {
     auth.hasSession().then(setSignedIn).catch(() => setSignedIn(false));
   }, []);
-  useEffect(() => {
-    if (!USE_API) {
-      setPlansUnavailable(true);
-      return;
-    }
-    subscription.plans().then(({ plans: availablePlans }) => setPlans(availablePlans)).catch(() => setPlansUnavailable(true));
-  }, []);
   const cta = signedIn ? "/dashboard" : "/auth";
   const ctaLabel = signedIn ? "Open workspace" : "Get started";
-  const freePlan = plans?.find((plan) => plan.id === "FREE");
-  const premiumPlan = plans?.find((plan) => plan.id === "PREMIUM");
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
@@ -226,38 +216,21 @@ function Landing() {
               </p>
             </div>
 
-            {plans ? (
-              <div className="mx-auto mt-10 grid max-w-[960px] items-stretch gap-5 md:grid-cols-2">
+            <div className="mx-auto mt-10 grid max-w-[960px] items-stretch gap-5 md:grid-cols-2">
+              {PUBLIC_PRICING_PLANS.map((plan) => (
                 <PricingCard
-                  title={freePlan?.name ?? "Free"}
-                  description="Everything you need to get your career workspace started."
-                  price="₹0"
-                  features={freePlan?.features ?? []}
-                  actionLabel="Get started for free"
-                  actionTo={cta}
+                  key={plan.id}
+                  premium={plan.id === "PREMIUM"}
+                  title={plan.id === "PREMIUM" ? `CareerOS ${plan.name}` : plan.name}
+                  description={plan.description}
+                  price={plan.priceLabel}
+                  {...(plan.intervalLabel ? { interval: plan.intervalLabel } : {})}
+                  features={plan.features}
+                  actionLabel={plan.id === "PREMIUM" ? "Explore Premium" : "Get started for free"}
+                  actionTo={plan.id === "PREMIUM" ? "/premium" : cta}
                 />
-                {premiumPlan && (
-                  <PricingCard
-                    premium
-                    title="CareerOS Premium"
-                    description="More depth and flexibility for every step of your next career move."
-                    price={new Intl.NumberFormat("en-IN", { style: "currency", currency: premiumPlan.currency, maximumFractionDigits: 0 }).format(premiumPlan.price_paise / 100)}
-                    {...(premiumPlan.billing_interval === "month"
-                      ? { interval: "one-time payment · one month of access · no automatic renewal" }
-                      : {})}
-                    features={premiumPlan.features}
-                    actionLabel="Explore Premium"
-                    actionTo="/premium"
-                  />
-                )}
-              </div>
-            ) : (
-              <p role="status" className="mx-auto mt-8 max-w-xl text-center text-sm text-muted-foreground">
-                {plansUnavailable
-                  ? "Plan details are unavailable in this workspace right now. You can still explore CareerOS Premium."
-                  : "Loading current plan details…"}
-              </p>
-            )}
+              ))}
+            </div>
           </div>
         </section>
 
@@ -303,7 +276,7 @@ function PricingCard({
   description: string;
   price: string;
   interval?: string;
-  features: string[];
+  features: readonly string[];
   actionLabel: string;
   actionTo: "/auth" | "/dashboard" | "/premium";
   premium?: boolean;

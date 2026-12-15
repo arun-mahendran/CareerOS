@@ -47,7 +47,7 @@ const mutationKey = ["profile", "update"] as const;
 
 export function useProfileUpdate(options: {
   onSuccess: (role: string) => void;
-  onError: () => void;
+  onError: (error: unknown) => void;
 }) {
   const client = useQueryClient();
   const isPending = useIsMutating({ mutationKey }) > 0;

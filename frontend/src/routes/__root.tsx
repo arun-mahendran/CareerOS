@@ -9,14 +9,14 @@ import {
   useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RefreshCw, Wrench } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { auth, platformMaintenance, USE_API, type MaintenanceSettings } from "@/services/backend";
 import { profileQuery } from "@/lib/user-data";
-import { MAINTENANCE_EVENT } from "@/services/api";
+import { MAINTENANCE_EVENT, SESSION_ENDED_EVENT } from "@/services/api";
 import { Logo } from "@/components/brand";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "@/components/theme-provider";
@@ -175,6 +175,7 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   });
   const publicLanding = location.pathname === "/";
   const authRoute = location.pathname === "/auth";
+  const previousPath = useRef(location.pathname);
   const maintenanceAuthBlocked = authRoute
     && new URLSearchParams(location.searchStr).get("maintenance") === "1";
   const status = useQuery({
@@ -187,32 +188,46 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   });
   const profileEnabled = USE_API && clientRuntime && authenticatedRoute;
   const profile = useQuery({ ...profileQuery, enabled: profileEnabled });
-  const [blockedAction, setBlockedAction] = useState(false);
+  const [rejectedSave, setRejectedSave] = useState(false);
   const [maintenanceDetected, setMaintenanceDetected] = useState(false);
 
   useEffect(() => {
     const onMaintenance = (event: Event) => {
-      const detail = (event as CustomEvent<MaintenanceSettings & { method?: string }>).detail;
+      const detail = (event as CustomEvent<MaintenanceSettings & { saveRejected?: boolean }>).detail;
       if (detail?.enabled) {
         setMaintenanceDetected(true);
+        setRejectedSave(detail.saveRejected === true);
         queryClient.setQueryData(MAINTENANCE_QUERY_KEY, {
           enabled: true,
           message: detail.message,
           estimated_return_at: detail.estimated_return_at,
           support_email: detail.support_email,
         });
-        if (detail.method && !["GET", "HEAD", "OPTIONS"].includes(detail.method.toUpperCase())) {
-          setBlockedAction(true);
-        }
       }
     };
+    const onSessionEnded = () => {
+      setRejectedSave(false);
+      setMaintenanceDetected(false);
+    };
     window.addEventListener(MAINTENANCE_EVENT, onMaintenance);
-    return () => window.removeEventListener(MAINTENANCE_EVENT, onMaintenance);
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => {
+      window.removeEventListener(MAINTENANCE_EVENT, onMaintenance);
+      window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    };
   }, [queryClient]);
 
   useEffect(() => {
+    if (authRoute && previousPath.current !== "/auth") {
+      setRejectedSave(false);
+      setMaintenanceDetected(false);
+    }
+    previousPath.current = location.pathname;
+  }, [authRoute, location.pathname]);
+
+  useEffect(() => {
     if (status.data && !status.data.enabled) {
-      setBlockedAction(false);
+      setRejectedSave(false);
       setMaintenanceDetected(false);
     }
   }, [status.data]);
@@ -234,7 +249,7 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
     };
     return <MaintenancePage
       status={maintenanceStatus}
-      blockedAction={blockedAction}
+      rejectedSave={rejectedSave}
       retry={authRoute ? () => void status.refetch() : () => window.location.reload()}
       checking={authRoute && status.isFetching}
     />;
@@ -243,9 +258,9 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   return children;
 }
 
-function MaintenancePage({ status, blockedAction, retry, checking }: {
+function MaintenancePage({ status, rejectedSave, retry, checking }: {
   status: MaintenanceSettings;
-  blockedAction: boolean;
+  rejectedSave: boolean;
   retry: () => void;
   checking: boolean;
 }) {
@@ -266,6 +281,11 @@ function MaintenancePage({ status, blockedAction, retry, checking }: {
         <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Service update</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">CareerOS is temporarily unavailable</h1>
         {status.message?.trim() && <p className="mt-4 text-base leading-7 text-muted-foreground">{status.message.trim()}</p>}
+        {rejectedSave && (
+          <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+            Your last action could not be saved due to maintenance. Please try again once CareerOS is available.
+          </p>
+        )}
         {etaText && (
           <div className="mt-6 rounded-xl border bg-background p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Estimated return</p>
@@ -275,11 +295,6 @@ function MaintenancePage({ status, blockedAction, retry, checking }: {
         {supportEmail && (
           <p className="mt-5 text-sm text-muted-foreground">
             Need help? <a className="font-medium text-primary underline-offset-4 hover:underline" href={`mailto:${supportEmail}`}>{supportEmail}</a>
-          </p>
-        )}
-        {blockedAction && (
-          <p role="alert" className="mt-6 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-            Maintenance started before your last action could finish. That action was not saved; please try it again when CareerOS is available.
           </p>
         )}
         <button type="button" onClick={retry} disabled={checking} className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60 sm:w-auto">

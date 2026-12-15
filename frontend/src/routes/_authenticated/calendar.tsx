@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import {
   AlarmClock, BookOpen, Briefcase, CalendarDays, CalendarOff, ChevronLeft, ChevronRight, ClipboardCheck,
   Clock, FileWarning, Hammer, MapPin, Pencil, Plus, RefreshCw, Trash2, type LucideIcon, CircleDot,
@@ -375,7 +376,7 @@ function EventDialog({ initial, day, onClose, onSaved }: { initial?: CalendarEve
   const save = useMutation({
     mutationFn: (b: CalendarEventInput) => initial ? calendarEvents.update(initial.id, b) : calendarEvents.create(b),
     onSuccess: async (e) => { await qc.invalidateQueries({ queryKey: ["calendar_events"] }); toast.success(initial ? "Event updated" : "Event created"); onSaved(e); },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't save the event"),
+    onError: (err) => { if (!isMaintenanceRejection(err)) toast.error(err instanceof Error ? err.message : "Couldn't save the event"); },
   });
 
   const submit = (ev: React.FormEvent) => {
@@ -453,7 +454,7 @@ function EventDetails({ event: e, onClose, onEdit }: { event: CalendarEventRecor
   const del = useMutation({
     mutationFn: () => calendarEvents.remove(e.id),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["calendar_events"] }); toast.success("Event deleted"); setConfirm(false); onClose(); },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't delete the event"),
+    onError: (err) => { if (!isMaintenanceRejection(err)) toast.error(err instanceof Error ? err.message : "Couldn't delete the event"); },
   });
   const day = eventLocalDay(e);
   return (

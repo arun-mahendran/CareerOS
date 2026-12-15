@@ -62,7 +62,7 @@ import {
 } from "@/lib/resume/analysis";
 import { createResume, resumesQuery } from "@/lib/resume/service";
 import { exportPdf } from "@/lib/resume/export";
-import { ApiError, retryTransientApiRequest } from "@/services/api";
+import { ApiError, isMaintenanceRejection, retryTransientApiRequest } from "@/services/api";
 import { ai, USE_API } from "@/services/backend";
 import { subscriptionStatusQuery } from "@/lib/subscription";
 import { cn } from "@/lib/utils";
@@ -193,6 +193,7 @@ function ResumeOptimizerPage() {
       await subscriptionQuery.refetch();
     },
     onError: (error) => {
+      if (isMaintenanceRejection(error)) return;
       if (error instanceof ApiError && error.status === 402) void subscriptionQuery.refetch();
       toast.error(analysisErrorMessage(error));
     },
@@ -240,8 +241,9 @@ function ResumeOptimizerPage() {
       toast.success("New resume version saved. Your original is unchanged.");
       navigate({ to: "/resumes/optimizer/$resumeId", params: { resumeId: saved.id } });
     },
-    onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Couldn't save a new resume version."),
+    onError: (error) => {
+      if (!isMaintenanceRejection(error)) toast.error(error instanceof Error ? error.message : "Couldn't save a new resume version.");
+    },
   });
 
   async function downloadPdf() {

@@ -31,7 +31,11 @@ export const resumesQuery = queryOptions({
 export async function createResume(input: Partial<Omit<ResumeRecord, "id" | "updated_at">>): Promise<ResumeRecord> {
   const { auto_name, ...resumeInput } = input as typeof input & { auto_name?: boolean };
   if (USE_API) {
-    const [created] = await request<ResumeRecord[]>("/data/resumes", { method: "POST", body: { rows: [{ ...resumeInput, ...(auto_name ? { auto_name: true } : {}) }] } });
+    const [created] = await request<ResumeRecord[]>("/data/resumes", {
+      method: "POST",
+      body: { rows: [{ ...resumeInput, ...(auto_name ? { auto_name: true } : {}) }] },
+      maintenanceAction: "save",
+    });
     if (!created) throw new Error("Resume creation returned no document.");
     return created;
   }
@@ -42,7 +46,11 @@ export async function createResume(input: Partial<Omit<ResumeRecord, "id" | "upd
 
 export async function saveResume(id: string, patch: Partial<Omit<ResumeRecord, "id" | "updated_at">>): Promise<ResumeRecord> {
   if (USE_API) {
-    const updated = await request<ResumeRecord[]>(`/data/resumes?eq.id=${encodeURIComponent(id)}`, { method: "PATCH", body: patch });
+    const updated = await request<ResumeRecord[]>(`/data/resumes?eq.id=${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: patch,
+      maintenanceAction: "save",
+    });
     if (!updated[0]) throw new Error("Resume not found.");
     return updated[0];
   }

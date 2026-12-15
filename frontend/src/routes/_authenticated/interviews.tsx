@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { isMaintenanceRejection } from "@/services/api";
 import {
   Bookmark, BookmarkCheck, Briefcase, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Code2, Flag, History,
   Lightbulb, Loader2, MessagesSquare, PlayCircle, RotateCcw, Sparkles, Target, UserRound,
@@ -127,7 +128,7 @@ function Setup({ role, search, onStarted, recent, onOpen }: { role: string | nul
       return createSession({ interview_type: type, target_role: targetRole, company: type === "company" ? company : null, job_id: jobId || null, difficulty, practice_mode: mode, questions });
     },
     onSuccess: (s) => { qc.setQueryData<Session[]>(["interview_sessions"], (d = []) => [s, ...d]); onStarted(s.id); },
-    onError: (e) => toast.error(e instanceof Error && e.message === "empty" ? "No questions match these settings. Try another topic or difficulty." : "Couldn't start the session. Please try again."),
+    onError: (e) => { if (!isMaintenanceRejection(e)) toast.error(e instanceof Error && e.message === "empty" ? "No questions match these settings. Try another topic or difficulty." : "Couldn't start the session. Please try again."); },
   });
 
   return (
@@ -522,7 +523,7 @@ function useRepeat(onStarted: (id: string) => void) {
   return useMutation({
     mutationFn: (p: { s: Session; questions: Question[] }) => createSession({ interview_type: p.s.interview_type, target_role: p.s.target_role, company: p.s.company, job_id: p.s.job_id, difficulty: p.s.difficulty, practice_mode: p.s.practice_mode, questions: p.questions }),
     onSuccess: (n) => { qc.setQueryData<Session[]>(["interview_sessions"], (d = []) => [n, ...d]); onStarted(n.id); },
-    onError: () => toast.error("Couldn't start a new session."),
+    onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't start a new session."); },
   });
 }
 
