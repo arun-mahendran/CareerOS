@@ -95,7 +95,7 @@ function Landing() {
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 max-sm:[&>.careeros-logo]:w-20 sm:gap-4 sm:px-6">
+        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 max-sm:gap-1 max-sm:[&>.careeros-logo]:w-20 sm:gap-4 sm:px-6">
           <Logo />
           <nav aria-label="Page sections" className="col-start-2 hidden items-center justify-self-center gap-0 md:flex lg:gap-1">
             {NAV.map((n) => (
@@ -106,13 +106,13 @@ function Landing() {
           </nav>
           <div
             aria-busy={!navigationReady}
-            className="col-start-3 flex min-w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap max-sm:[&>a]:px-2 sm:min-w-64"
+            className="col-start-3 flex min-w-40 shrink-0 items-center justify-end gap-3 whitespace-nowrap max-sm:[&>a]:px-2 sm:min-w-64"
           >
             {navigationReady && (
               <>
                 <InstallAppButton className="inline-flex size-9 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:w-auto sm:px-3" />
                 {authStatus === "anonymous" && (
-                  <Link to="/auth" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link to="/auth" className="rounded-lg px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     Sign in
                   </Link>
                 )}
@@ -135,7 +135,7 @@ function Landing() {
             Discover job opportunities, identify skill gaps, optimize your resume, build personalized learning roadmaps, prepare for interviews and track your applications — all in one intelligent career workspace.
           </p>
           <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center animate-rise [animation-delay:240ms]">
-            <Link to={cta} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <Link to={cta} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-6 text-sm font-medium text-ink-foreground shadow-soft transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
               {ctaLabel} <ArrowRight className="size-4" aria-hidden />
             </Link>
             <a href="#features" className="inline-flex h-11 items-center justify-center rounded-lg border bg-card px-6 text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
