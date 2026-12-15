@@ -23,7 +23,8 @@ class SkillGapItemOut(BaseModel):
     skill: str
     category: str
     current_level: int
-    required_level: int
+    required_level: int | None
+    level_basis: Literal["LISTING", "UNSPECIFIED"] = "LISTING"
     importance: str
     state: str
     recommended_action: str | None

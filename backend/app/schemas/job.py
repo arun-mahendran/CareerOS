@@ -9,6 +9,7 @@ class JobSkillOut(BaseModel):
     name: str
     required_level: int
     importance: str
+    category: str | None = None
 
 
 class SourceOut(BaseModel):
@@ -33,6 +34,7 @@ class JobOut(BaseModel):
     skills: list[JobSkillOut]
     posted_at: datetime
     updated_at: datetime | None
+    content_version: str | None = None
     freshness_days: int
     source: SourceOut
     official_url: str

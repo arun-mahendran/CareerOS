@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCatalogJob } from "@/lib/job-catalog";
+import { analyze } from "@/lib/skills/model";
 import type { LiveJob } from "@/services/backend";
 
 const liveJob: LiveJob = {
@@ -30,5 +31,31 @@ describe("live job catalog", () => {
   it("preserves the published employment type when available", () => {
     const job = toCatalogJob({ ...liveJob, employment_type: "Full-time" });
     expect(job.employmentType).toBe("Full-time");
+  });
+
+  it("keeps structured required and preferred levels from the selected job", () => {
+    const job = toCatalogJob({ ...liveJob, skills: [
+      { name: "React.js", required_level: 80, importance: "REQUIRED" },
+      { name: "AWS", required_level: 50, importance: "PREFERRED" },
+    ] });
+    expect(job.skillRequirements).toEqual([
+      { skill: "React.js", level: 4, importance: "Required" },
+      { skill: "AWS", level: 2, importance: "Preferred" },
+    ]);
+    const result = analyze(job.skillRequirements!, [{ skill: "React", level: 3, source: "assessment", updated_at: "2026-12-01" }], null, "job");
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({ skill: "React.js", current: 3, level: 4, status: "improve" });
+  });
+
+  it("keeps focus recommendations scoped to the selected job requirements", () => {
+    const rated = [
+      { skill: "Python", level: 0, source: "self" as const, updated_at: "2026-12-01" },
+      { skill: "React", level: 0, source: "self" as const, updated_at: "2026-12-01" },
+    ];
+    const pythonJob = analyze([{ skill: "Python", level: 3, importance: "Required" }], rated, null, "job");
+    const frontendJob = analyze([{ skill: "React", level: 3, importance: "Required" }], rated, null, "job");
+
+    expect(pythonJob.filter((item) => item.priority > 0).map((item) => item.skill)).toEqual(["Python"]);
+    expect(frontendJob.filter((item) => item.priority > 0).map((item) => item.skill)).toEqual(["React"]);
   });
 });

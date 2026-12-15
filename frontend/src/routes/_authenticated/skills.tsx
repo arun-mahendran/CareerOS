@@ -2,17 +2,20 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { isMaintenanceRejection } from "@/services/api";
-import { BookOpen, Briefcase, ChevronDown, ClipboardCheck, ExternalLink, Info, Map as MapIcon, Plus, Target } from "lucide-react";
+import { ApiError, isMaintenanceRejection } from "@/services/api";
+import { BookOpen, Briefcase, Check, ChevronDown, ClipboardCheck, ExternalLink, Info, LockKeyhole, Map as MapIcon, Plus, Search, Sparkles, Target } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { profileQuery, useProfileUpdate } from "@/lib/user-data";
 import { jobCatalogQuery } from "@/lib/job-catalog";
+import { subscriptionStatusQuery } from "@/lib/subscription";
+import { USE_API } from "@/services/backend";
+import { api as apiClient } from "@/services/api";
 import { TARGET_ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
 import { addPrioritySkills, roadmapPrefsQuery } from "@/lib/roadmap/service";
 import {
-  CATEGORY_ORDER, LEVELS, SOURCE_LABEL, STATUS_LABEL, analyze, readiness, requirementsFor, saveSkillLevels, userSkillsQuery,
+  CATEGORY_ORDER, LEVELS, SOURCE_LABEL, STATUS_LABEL, analyze, levelName, readiness, requirementsFor, saveSkillLevels, userSkillsQuery,
   type Analyzed, type Status,
 } from "@/lib/skills/model";
 import { cn } from "@/lib/utils";
@@ -49,16 +52,47 @@ function Skills() {
   const skillsQ = useQuery(userSkillsQuery);
   const prefsQ = useQuery(roadmapPrefsQuery);
   const catalog = useQuery(jobCatalogQuery);
+  const subscription = useQuery({ ...subscriptionStatusQuery, enabled: USE_API });
   const jobs = catalog.data?.jobs ?? [];
   const [openSkill, setOpenSkill] = useState<string | null>(null);
   const [assessOpen, setAssessOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [jobPickerOpen, setJobPickerOpen] = useState(false);
+  const [pickerJobId, setPickerJobId] = useState("");
+  const [skillFilter, setSkillFilter] = useState<"all" | "improve" | "missing" | "on_target">("all");
+  const [skillSearch, setSkillSearch] = useState("");
 
   const rm = findRoadmap(profile.data?.target_role);
   const job = jobId ? jobs.find((j) => j.id === jobId) ?? null : null;
-  const { mode, reqs, source } = requirementsFor(rm?.role, job);
-  const items = useMemo(() => analyze(reqs, skillsQ.data ?? [], rm?.role, mode), [reqs, skillsQ.data, rm?.role, mode]);
+  const selectedCompany = job ? catalog.data?.companies.find((c) => c.id === job.companyId) : null;
+  const premium = USE_API && !subscription.isFetching && !subscription.isError
+    && subscription.data?.plan === "PREMIUM"
+    && Boolean(subscription.data.current_period_end && Date.parse(subscription.data.current_period_end) > Date.now());
+  const mode = jobId ? "job" : "role";
+  const protectedAnalysis = useQuery({
+    queryKey: ["protected-job-skill-analysis", jobId, job?.requirementsVersion],
+    queryFn: () => apiClient.skillGaps.analyze({ target_type: "JOB", job_id: jobId!, use_ai_actions: false }),
+    enabled: Boolean(USE_API && premium && jobId && job),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const { reqs: roleReqs, source } = requirementsFor(rm?.role, null);
+  const serverJobReqs = useMemo(() => {
+    if (!protectedAnalysis.data) return [];
+    const result = protectedAnalysis.data as { strong?: { skill: string; category?: string; required_level: number | null; importance: string }[]; partial?: { skill: string; category?: string; required_level: number | null; importance: string }[]; missing?: { skill: string; category?: string; required_level: number | null; importance: string }[] };
+    return [...(result.strong ?? []), ...(result.partial ?? []), ...(result.missing ?? [])].map((item) => ({
+      skill: item.skill,
+      ...(item.category !== undefined ? { category: item.category } : {}),
+      level: item.required_level == null ? null : Math.max(1, Math.min(4, Math.ceil(item.required_level / 25))),
+      importance: item.importance.toUpperCase() === "PREFERRED" ? "Preferred" as const : item.importance.toUpperCase() === "REQUIRED" ? "Required" as const : "Unspecified" as const,
+    }));
+  }, [protectedAnalysis.data]);
+  const reqs = mode === "job" ? serverJobReqs : roleReqs;
+  const computedItems = useMemo(() => analyze(reqs, skillsQ.data ?? [], rm?.role, mode), [reqs, skillsQ.data, rm?.role, mode]);
+  const items = mode === "job" && (!premium || !protectedAnalysis.data) ? [] : computedItems;
+  const resultAvailable = mode === "role" || Boolean(job && premium && protectedAnalysis.data && reqs.length);
   const score = readiness(items);
   const focus = items.filter((i) => i.priority > 0).sort((a, b) => b.priority - a.priority).slice(0, 3);
   const inRoadmap = new Set((prefsQ.data?.priority_skills ?? []).map((s) => s.toLowerCase()));
@@ -81,7 +115,9 @@ function Skills() {
   }
 
   const count = (s: Status) => items.filter((i) => i.status === s).length;
-  const cats = CATEGORY_ORDER.filter((c) => items.some((i) => i.category === c));
+  const filteredItems = items.filter((i) => (skillFilter === "all" || i.status === skillFilter)
+    && i.skill.toLowerCase().includes(skillSearch.trim().toLowerCase()));
+  const visibleCats = CATEGORY_ORDER.filter((c) => filteredItems.some((i) => i.category === c));
   const open = items.find((i) => i.skill === openSkill) ?? null;
   const unassessed = count("not_assessed");
 
@@ -101,7 +137,7 @@ function Skills() {
         </div>
       </div>
 
-      {!rm && !job ? (
+      {mode === "role" && !rm ? (
         <div className="rounded-2xl border bg-card p-10 text-center shadow-soft">
           <Target className="mx-auto size-8 text-primary" />
           <h2 className="mt-3 text-lg font-semibold">Choose a target role to analyze your skills.</h2>
@@ -109,11 +145,58 @@ function Skills() {
         </div>
       ) : (
         <>
+          <section className="mb-6 grid gap-3 md:grid-cols-2" aria-label="Analysis mode">
+            <button onClick={() => nav({ search: {} })} aria-pressed={mode === "role"}
+              className={cn("rounded-2xl border p-5 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mode === "role" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-card hover:border-primary/40")}>
+              <div className="flex items-center justify-between">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Target className="size-5" /></div>
+                <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold">FREE</span>
+              </div>
+              <h2 className="mt-4 font-semibold">General Role Analysis</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Compare your skills against the requirements of your target career role.</p>
+            </button>
+            <button onClick={() => premium ? (job ? nav({ search: { job: job.id } }) : setJobPickerOpen(true)) : setUpgradeOpen(true)}
+              aria-pressed={mode === "job"} className={cn("rounded-2xl border p-5 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mode === "job" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-primary/20 bg-primary/[0.025] hover:border-primary/50")}>
+              <div className="flex items-center justify-between">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Briefcase className="size-5" /></div>
+                <div className="flex items-center gap-2"><span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">PREMIUM</span>{!premium && <LockKeyhole className="size-4 text-muted-foreground" />}</div>
+              </div>
+              <h2 className="mt-4 flex items-center gap-2 font-semibold">Job-Specific Analysis {mode === "job" && premium && <Check className="size-4 text-primary" />}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Compare your skills against a specific job and discover what you need to improve.</p>
+            </button>
+          </section>
+
+          {mode === "job" && <section className="mb-6 rounded-2xl border bg-card p-5 shadow-soft">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3">
+                {selectedCompany?.logo && <img src={selectedCompany.logo} alt="" className="size-10 rounded-lg border object-contain" />}
+                <div className="min-w-0"><h2 className="font-semibold">{job?.title ?? "Selected job unavailable"}</h2><p className="text-sm text-muted-foreground">{job ? `${job.company}${job.location && job.location !== "Not specified" ? ` · ${job.location}` : ""}${job.employmentType ? ` · ${job.employmentType}` : ""}` : "Select another active listing to continue."}</p><p className="mt-1 text-xs text-muted-foreground">Requirements are extracted from the selected employer listing.</p></div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="Change selected job" value={job?.id ?? ""} onChange={(e) => nav({ search: { job: e.target.value } })} className="h-9 max-w-full rounded-lg border bg-card px-2 text-sm">
+                  <option value="" disabled>Select a job</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title} — {j.company}</option>)}
+                </select>
+                <button className={cn(btn, "text-xs")} onClick={() => { setPickerJobId(jobId ?? ""); setJobPickerOpen(true); }}>Change Job</button>
+                {job && <Link to="/jobs/$jobId" params={{ jobId: job.id }} className={cn(btn, "text-xs")}><Briefcase className="size-3.5" /> View job</Link>}
+              </div>
+            </div>
+          </section>}
+
+          {!resultAvailable ? (
+            <div className="mb-6 rounded-2xl border bg-card p-6 shadow-soft" role="status">
+              {mode === "job" && !premium ? <><p className="font-semibold">{subscription.isFetching ? "Verifying Premium access…" : subscription.isError ? "Premium access could not be verified" : "Premium access required"}</p><p className="mt-1 text-sm text-muted-foreground">{subscription.isFetching ? "Job analysis will remain locked until your entitlement is confirmed." : "Verify or upgrade your plan to analyze job requirements."}</p>{!subscription.isFetching && <button className={cn(btnPrimary, "mt-4")} onClick={() => setUpgradeOpen(true)}>Explore Premium</button>}{subscription.isError && <button className={cn(btn, "ml-2 mt-4")} onClick={() => subscription.refetch()}>Retry verification</button>}</>
+                : protectedAnalysis.isLoading ? <><p className="font-semibold">Checking job requirements…</p><p className="mt-1 text-sm text-muted-foreground">Your current role analysis stays available while we verify this job.</p></>
+                : protectedAnalysis.isError && protectedAnalysis.error instanceof ApiError && protectedAnalysis.error.status === 422 ? <><p className="font-semibold">Limited job information</p><p className="mt-1 text-sm text-muted-foreground">This job listing does not provide enough skill requirements for a reliable analysis. Select another job to continue.</p></>
+                : protectedAnalysis.isError ? <><p className="font-semibold">We couldn’t analyze this job.</p><p className="mt-1 text-sm text-muted-foreground">The job may no longer be available or Premium access may have expired.</p><button className={cn(btn, "mt-4")} onClick={() => protectedAnalysis.refetch()}>Retry analysis</button></>
+                : <><p className="font-semibold">{!job ? "Choose a job to analyze" : "Limited job information"}</p><p className="mt-1 text-sm text-muted-foreground">{!job ? "Select the job you want to compare with your current skill profile." : "This job listing does not provide enough skill requirements for a reliable analysis. Select another job to continue."}</p>{!job && jobs.length > 0 && <button className={cn(btnPrimary, "mt-4")} onClick={() => setJobPickerOpen(true)}>Select a job</button>}</>}
+            </div>
+          ) : (
+          <>
           {/* Summary */}
           <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 animate-rise">
-            <SummaryCard label={mode === "job" ? "Job alignment" : "Target role alignment"} value={score === null ? "—" : `${score}%`}
-              hint={score === null ? "Rate your skills to calculate" : "Weighted by importance, not a hiring prediction"} />
-            <SummaryCard label="Skills on target" value={`${count("on_target")}`} hint={`of ${items.length} required`} tone="text-success" />
+            <SummaryCard label={mode === "job" && items.some((i) => i.level === null) ? "Job skill coverage" : mode === "job" ? "Job requirement alignment" : "Target role alignment"} value={score === null ? "—" : `${score}%`}
+              hint={score === null ? "Rate your skills to calculate" : mode === "job" && items.some((i) => i.level === null) ? "Skill presence only; listing does not specify proficiency levels" : "Weighted by importance, not a hiring prediction"} />
+            <SummaryCard label="Skills on target" value={`${count("on_target")}`} hint={`of ${items.length} listed`} tone="text-success" />
             <SummaryCard label="Needs improvement" value={`${count("improve")}`} hint="Some skill, below target" tone="text-warning" />
             <SummaryCard label="Missing skills" value={`${count("missing")}`} hint={unassessed ? `${unassessed} not assessed yet` : "Not yet demonstrated"} tone="text-destructive" />
           </section>
@@ -129,38 +212,19 @@ function Skills() {
           )}
 
           {/* Target panel */}
-          <section className="mb-8 rounded-2xl border bg-card p-5 shadow-soft">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex rounded-lg border bg-background p-0.5 text-sm w-fit">
-                  <button onClick={() => nav({ search: {} })} className={cn("rounded-md px-3 py-1", mode === "role" ? "bg-muted font-medium" : "text-muted-foreground")}>General role analysis</button>
-                  <button disabled={!jobs.length} title={jobs.length ? "Analyze a real synced job" : "No real jobs are synced yet"} onClick={() => { const id = job?.id ?? jobs[0]?.id; if (id) nav({ search: { job: id } }); }} className={cn("rounded-md px-3 py-1 disabled:opacity-50", mode === "job" ? "bg-muted font-medium" : "text-muted-foreground")}>Job-specific analysis</button>
-                </div>
-                <p className="mt-3 text-base font-semibold">
-                  {mode === "job" && job ? `${job.title} · ${job.company}` : rm?.role}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Based on 1 {mode === "job" ? "job listing" : "role profile"} ({source}){lastUpdated ? ` · Your skills last updated ${new Date(lastUpdated).toLocaleDateString()}` : ""}
-                </p>
-                {mode === "job" && <p className="mt-1 text-xs text-muted-foreground">This listing names its skills but not levels, so Intermediate is assumed for each.</p>}
-              </div>
-              {mode === "job" && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <select value={job?.id} onChange={(e) => nav({ search: { job: e.target.value } })} className="h-8 rounded-lg border bg-card px-2 text-sm">
-                    {jobs.map((j) => <option key={j.id} value={j.id}>{j.title} — {j.company}</option>)}
-                  </select>
-                  {job && <Link to="/jobs/$jobId" params={{ jobId: job.id }} className={cn(btn, "text-xs")}><Briefcase className="size-3.5" /> View job</Link>}
-                </div>
-              )}
+          {mode === "role" && <section className="mb-8 rounded-2xl border bg-card p-5 shadow-soft">
+            <div>
+              <p className="text-base font-semibold">{rm?.role}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Requirements source: {source}{lastUpdated ? ` · Your skills last updated ${new Date(lastUpdated).toLocaleDateString()}` : ""}</p>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {items.map((i) => (
                 <span key={i.skill} className="rounded-full border px-2.5 py-0.5 text-xs">
-                  {i.skill} <span className="text-muted-foreground">· {LEVELS[i.level]}{i.importance === "Preferred" ? " · preferred" : ""}</span>
+                  {i.skill} <span className="text-muted-foreground">· {levelName(i.level)} · {i.importance.toLowerCase()}</span>
                 </span>
               ))}
             </div>
-          </section>
+          </section>}
 
           {/* Focus */}
           <section className="mb-8">
@@ -182,7 +246,7 @@ function Skills() {
                       <StatusPill s={f.status} />
                     </div>
                     <h3 className="mt-2 text-base font-semibold">{f.skill}</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">{f.current !== undefined ? LEVELS[f.current] : "Not assessed"} → {LEVELS[f.level]}{f.hours ? ` · ~${f.hours}h estimated` : ""}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{f.current !== undefined ? levelName(f.current) : "Not assessed"} → {levelName(f.level)}{f.hours ? ` · ~${f.hours}h estimated` : ""}</p>
                     <p className="mt-3 text-sm"><span className="text-muted-foreground">Why it matters: </span>{f.reason}</p>
                     {f.prereqSkills.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Builds on: {f.prereqSkills.join(", ")}</p>}
                     <p className="mt-2 text-sm"><span className="text-muted-foreground">Next step: </span>{f.action}</p>
@@ -206,8 +270,14 @@ function Skills() {
               <h2 className="text-lg font-semibold">All skills</h2>
               <Legend />
             </div>
-            {cats.map((c) => {
-              const rows = items.filter((i) => i.category === c);
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap gap-1 rounded-xl border bg-card p-1" aria-label="Filter skills">
+                {(["all", "improve", "missing", "on_target"] as const).map((filter) => <button key={filter} aria-pressed={skillFilter === filter} onClick={() => setSkillFilter(filter)} className={cn("rounded-lg px-3 py-1.5 text-xs font-medium", skillFilter === filter ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>{filter === "all" ? "All skills" : filter === "improve" ? "Needs improvement" : filter === "missing" ? "Missing" : "On target"}</button>)}
+              </div>
+              <label className="relative ml-auto block w-full sm:w-64"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><input value={skillSearch} onChange={(e) => setSkillSearch(e.target.value)} placeholder="Search skills" aria-label="Search skills" className="h-9 w-full rounded-lg border bg-card pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" /></label>
+            </div>
+            {visibleCats.map((c) => {
+              const rows = filteredItems.filter((i) => i.category === c);
               const on = rows.filter((r) => r.status === "on_target").length;
               const isC = collapsed[c] ?? false;
               return (
@@ -228,12 +298,15 @@ function Skills() {
                 </div>
               );
             })}
+            {!visibleCats.length && <div className="rounded-2xl border bg-card p-6 text-center text-sm text-muted-foreground">No skills match this filter. Try another status or search term.</div>}
           </section>
 
           <p className="mt-6 flex items-start gap-2 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             Alignment = each skill's level ÷ target (capped at 100%), with required skills counted twice as much as preferred ones. Unrated skills count as zero. It describes skill fit only — it doesn't predict interviews or offers.
           </p>
+          </>
+          )}
         </>
       )}
 
@@ -241,6 +314,15 @@ function Skills() {
         onAdd={() => open && add.mutate([open.skill])} />
       <AssessDialog open={assessOpen} onOpenChange={setAssessOpen} items={items} />
       <RoleDialog key={rm?.role} open={roleOpen} onOpenChange={setRoleOpen} current={rm?.role ?? null} onDone={() => nav({ search: {} })} />
+      <Dialog open={upgradeOpen} onOpenChange={setUpgradeOpen}>
+        <DialogContent><DialogHeader><DialogTitle>Unlock Job-Specific Analysis</DialogTitle><DialogDescription>Compare your assessed skills with requirements from a selected job using active Premium access.</DialogDescription></DialogHeader><DialogFooter><button className={btn} onClick={() => setUpgradeOpen(false)}>Maybe later</button><button className={btnPrimary} onClick={() => nav({ to: "/premium" })}><Sparkles className="size-4" /> Explore Premium</button></DialogFooter></DialogContent>
+      </Dialog>
+      <Dialog open={jobPickerOpen} onOpenChange={setJobPickerOpen}>
+        <DialogContent><DialogHeader><DialogTitle>Select a job</DialogTitle><DialogDescription>Choose a listing to compare its available requirements with your skills.</DialogDescription></DialogHeader>
+          {jobs.length ? <select value={pickerJobId} onChange={(e) => setPickerJobId(e.target.value)} className="h-10 w-full rounded-lg border bg-card px-3 text-sm"><option value="">Choose a job…</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title} — {j.company}</option>)}</select> : <p className="text-sm text-muted-foreground">No active job listings are available right now.</p>}
+          <DialogFooter><button className={btn} onClick={() => setJobPickerOpen(false)}>Cancel</button><button className={btnPrimary} disabled={!pickerJobId} onClick={() => { nav({ search: { job: pickerJobId } }); setJobPickerOpen(false); }}>Analyze selected job</button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -274,14 +356,14 @@ function Legend() {
   );
 }
 
-function LevelScale({ current, target, s }: { current?: number | undefined; target: number; s: Status }) {
+function LevelScale({ current, target, s }: { current?: number | undefined; target: number | null; s: Status }) {
   // Five discrete steps so the bar never suggests more precision than the rating has.
   return (
-    <div className="relative flex gap-1" aria-label={`Your level ${current !== undefined ? LEVELS[current] : "not assessed"}, target ${LEVELS[target]}`}>
+    <div className="relative flex gap-1" aria-label={`Your level ${current !== undefined ? levelName(current) : "not assessed"}, target ${levelName(target)}`}>
       {[1, 2, 3, 4].map((n) => (
         <div key={n} className="relative h-2 flex-1">
           <div className={cn("h-full rounded-full", current !== undefined && current >= n ? TONE[s].bar : "bg-muted")} />
-          {n === target && <span className="absolute -top-1 -right-0.5 h-4 w-0.5 rounded bg-foreground" />}
+          {target !== null && n === target && <span className="absolute -top-1 -right-0.5 h-4 w-0.5 rounded bg-foreground" />}
         </div>
       ))}
     </div>
@@ -298,7 +380,7 @@ function SkillRow({ r, onOpen }: { r: Analyzed; onOpen: () => void }) {
       <div className="min-w-0">
         <LevelScale current={r.current} target={r.level} s={r.status} />
         <p className="mt-1.5 text-xs text-muted-foreground">
-          You: <span className="font-medium text-foreground">{r.current !== undefined ? LEVELS[r.current] : "Not assessed"}</span> · Target: <span className="font-medium text-foreground">{LEVELS[r.level]}</span>
+          You: <span className="font-medium text-foreground">{r.current !== undefined ? levelName(r.current) : "Not assessed"}</span> · Target: <span className="font-medium text-foreground">{levelName(r.level)}</span>
           <span className="hidden md:inline"> · {r.action}</span>
         </p>
       </div>
@@ -331,12 +413,12 @@ function SkillSheet({ r, onClose, added, busy, onAdd }: { r: Analyzed | null; on
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border p-3">
                   <p className="text-xs text-muted-foreground">Current level</p>
-                  <p className="mt-1 font-semibold">{r.current !== undefined ? LEVELS[r.current] : "Not assessed"}</p>
+                  <p className="mt-1 font-semibold">{r.current !== undefined ? levelName(r.current) : "Not assessed"}</p>
                   <p className="text-[11px] text-muted-foreground">{r.source ? `${SOURCE_LABEL[r.source]} · ${new Date(r.updatedAt!).toLocaleDateString()}` : "No rating yet"}</p>
                 </div>
                 <div className="rounded-xl border p-3">
                   <p className="text-xs text-muted-foreground">Required level</p>
-                  <p className="mt-1 font-semibold">{LEVELS[r.level]}</p>
+                  <p className="mt-1 font-semibold">{levelName(r.level)}</p>
                   <p className="text-[11px] text-muted-foreground">{r.importance}</p>
                 </div>
               </div>
@@ -419,7 +501,7 @@ function AssessDialog({ open, onOpenChange, items }: { open: boolean; onOpenChan
         <div className="divide-y">
           {items.map((i) => (
             <div key={i.skill} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <div><p className="text-sm font-medium">{i.skill}</p><p className="text-[11px] text-muted-foreground">Target: {LEVELS[i.level]}</p></div>
+              <div><p className="text-sm font-medium">{i.skill}</p><p className="text-[11px] text-muted-foreground">Target: {levelName(i.level)}</p></div>
               <select value={vals[i.skill] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [i.skill]: Number(e.target.value) }))} className="h-8 rounded-lg border bg-card px-2 text-sm">
                 <option value="" disabled>Not assessed</option>
                 {LEVELS.map((l, n) => <option key={l} value={n}>{l}</option>)}

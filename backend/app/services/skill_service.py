@@ -1,7 +1,15 @@
+from fastapi import HTTPException, status
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Job, Skill, SkillGap, SkillGapItem, UserSkill
+from app.models.workspace import SkillRating
+from app.services.job_skill_extraction import (
+    JobRequirement,
+    category_for_skill,
+    extract_job_requirements,
+)
 
 # Role templates used for ROLE-based analysis: skill -> (required level, importance, category)
 ROLE_TEMPLATES: dict[str, dict[str, tuple[int, str, str]]] = {
@@ -29,6 +37,19 @@ ACTIONS = {
     "STRONG": "Keep {s} sharp — reference it with concrete evidence on your resume.",
 }
 
+SKILL_ALIASES = {
+    "js": "javascript", "javascript es6": "javascript", "ts": "typescript",
+    "reactjs": "react", "node": "node.js", "nodejs": "node.js",
+    "restful apis": "rest apis",
+    "api development": "rest apis", "amazon web services": "aws", "amazon aws": "aws",
+    "continuous integration/continuous delivery": "ci/cd",
+}
+
+
+def normalize_skill(name: str) -> str:
+    key = " ".join(name.strip().lower().replace(".", "").split())
+    return SKILL_ALIASES.get(key, key)
+
 
 def get_or_create_skill(db: Session, name: str, category: str = "Core") -> Skill:
     s = db.scalar(select(Skill).where(Skill.name.ilike(name.strip())))
@@ -45,6 +66,8 @@ def user_levels(db: Session, user_id: str) -> dict[str, int]:
 
 
 def classify(current: int, required: int) -> str:
+    if required <= 0:
+        return "STRONG" if current > 0 else "MISSING"
     if current >= required:
         return "STRONG"
     if current >= max(1, required // 2):
@@ -54,21 +77,53 @@ def classify(current: int, required: int) -> str:
 
 def analyze(db: Session, user_id: str, target_type: str, target_role: str | None, job_id: str | None,
             ai_actions: dict[str, str] | None = None) -> SkillGap:
-    levels = user_levels(db, user_id)
+    levels = user_levels(db, user_id) if target_type != "JOB" else {}
+    job_levels: dict[str, int] = {}
     reqs: list[tuple[Skill, int, str]] = []
     if target_type == "JOB":
         from app.services.job_service import get_job
 
         job = get_job(db, job_id or "")
         job_id = job.id
-        reqs = [(js.skill, js.required_level, js.importance) for js in job.skills]
+        structured: list[JobRequirement] = []
+        for job_skill in job.skills:
+            name = (job_skill.skill.name or "").strip()
+            if not name:
+                continue
+            raw_level = job_skill.required_level
+            level = raw_level if isinstance(raw_level, int) and 1 <= raw_level <= 100 else None
+            importance = job_skill.importance if job_skill.importance in {"REQUIRED", "PREFERRED"} else "UNSPECIFIED"
+            structured.append(JobRequirement(name, level, importance))
+
+        catalog_names = db.scalars(select(Skill.name)).all()
+        description = (job.description or "")[:8000]
+        description_requirements = extract_job_requirements(description, catalog_names)
+        by_name: dict[str, JobRequirement] = {normalize_skill(item.skill): item for item in structured}
+        for item in description_requirements:
+            by_name.setdefault(normalize_skill(item.skill), item)
+
+        reqs = [
+            (get_or_create_skill(db, item.skill, category_for_skill(item.skill)), item.level or 0, item.importance)
+            for item in by_name.values()
+        ]
+        # The Skills page stores 0–4 ratings in skill_ratings. Use those live
+        # assessments for JOB comparisons rather than the separate resume
+        # profile table (whose levels use a 0–100 scale).
+        job_levels = {
+            normalize_skill(rating.skill): rating.level * 25
+            for rating in db.scalars(select(SkillRating).where(SkillRating.user_id == user_id)).all()
+        }
     else:
         tpl = ROLE_TEMPLATES.get(target_role or "", ROLE_TEMPLATES["Frontend Engineer"])
         reqs = [(get_or_create_skill(db, n, c), lvl, imp) for n, (lvl, imp, c) in tpl.items()]
 
+    if target_type == "JOB" and not reqs:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            "This job does not include enough skill requirements for analysis.")
+
     gap = SkillGap(user_id=user_id, target_type=target_type, target_role=target_role, job_id=job_id)
     for i, (skill, req, imp) in enumerate(reqs):
-        cur = levels.get(skill.id, 0)
+        cur = job_levels.get(normalize_skill(skill.name), 0) if target_type == "JOB" else levels.get(skill.id, 0)
         state = classify(cur, req)
         action = (ai_actions or {}).get(skill.name) or ACTIONS[state].format(s=skill.name)
         gap.items.append(SkillGapItem(skill_id=skill.id, current_level=cur, required_level=req,
@@ -85,7 +140,9 @@ def gap_out(gap: SkillGap) -> dict:
     for it in gap.items:
         groups[it.state].append({
             "skill": it.skill.name, "category": it.skill.category, "current_level": it.current_level,
-            "required_level": it.required_level, "importance": it.importance, "state": it.state,
+            "required_level": it.required_level or None,
+            "level_basis": "UNSPECIFIED" if it.required_level <= 0 else "LISTING",
+            "importance": it.importance, "state": it.state,
             "recommended_action": it.recommended_action,
         })
         hours += max(0, it.required_level - it.current_level) // 5

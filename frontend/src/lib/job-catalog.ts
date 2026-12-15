@@ -22,6 +22,15 @@ export function toCatalogJob(j: LiveJob): Job {
     posted: new Date(j.posted_at_known ? j.posted_at : seen).toLocaleDateString(),
     match: null,
     skills: j.skills.map((s) => s.name),
+    skillRequirements: j.skills.map((s) => ({
+      skill: s.name,
+      ...(s.category !== undefined ? { category: s.category } : {}),
+      // Job skill levels are stored as percentages by the API and mapped to
+      // the page's four-level scale. Keep source importance intact.
+      level: s.required_level > 0 ? Math.max(1, Math.min(4, Math.ceil(s.required_level / 25))) : null,
+      importance: s.importance.toUpperCase() === "PREFERRED" ? "Preferred" : s.importance.toUpperCase() === "REQUIRED" ? "Required" : "Unspecified",
+    })),
+    requirementsVersion: j.content_version ?? j.updated_at,
     missing: [],
     about: j.description,
     responsibilities: j.requirements,

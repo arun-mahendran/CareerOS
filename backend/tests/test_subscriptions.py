@@ -314,6 +314,25 @@ def test_premium_resume_intelligence_is_rejected_for_free_accounts(ctx):
         "/api/v1/skill-gaps/analyze",
         json={"target_type": "ROLE", "target_role": "Backend Engineer", "use_ai_actions": True},
     ).status_code == 402
+    # Job analysis is Premium gated even when optional AI actions are disabled.
+    assert ctx.client.post(
+        "/api/v1/skill-gaps/analyze",
+        json={"target_type": "JOB", "job_id": str(uuid4()), "use_ai_actions": False},
+    ).status_code == 402
+
+
+def test_expired_premium_cannot_run_job_skill_analysis(ctx):
+    subscription = ctx.db.scalar(select(Subscription).where(Subscription.user_id == ctx.user.id))
+    subscription.plan = "PREMIUM"
+    subscription.status = "ACTIVE"
+    subscription.current_period_end = datetime.now(timezone.utc) - timedelta(seconds=1)
+    ctx.db.commit()
+
+    response = ctx.client.post(
+        "/api/v1/skill-gaps/analyze",
+        json={"target_type": "JOB", "job_id": str(uuid4()), "use_ai_actions": False},
+    )
+    assert response.status_code == 402
 
 
 def test_concurrent_reservations_cannot_exceed_free_allowance(ctx):

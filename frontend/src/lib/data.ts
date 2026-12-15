@@ -11,6 +11,9 @@ export type Job = {
   /** Null unless a real, explained match calculation is available. */
   match: number | null;
   skills: string[];
+  /** Structured requirements supplied by the job source, when available. */
+  skillRequirements?: { skill: string; level: number | null; importance: "Required" | "Preferred" | "Unspecified"; category?: string | null }[];
+  requirementsVersion?: string | null;
   missing: string[];
   about: string;
   responsibilities: string[];

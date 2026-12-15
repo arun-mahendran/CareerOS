@@ -500,10 +500,11 @@ export type LiveJob = {
   salary: string | null;
   description: string;
   requirements: string[];
-  skills: { name: string; required_level: number; importance: string }[];
+  skills: { name: string; required_level: number; importance: string; category?: string | null }[];
   posted_at: string;
   posted_at_known: boolean;
   updated_at: string | null;
+  content_version?: string | null;
   first_seen_at: string | null;
   employment_type: string | null;
   department: string | null;

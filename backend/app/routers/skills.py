@@ -12,7 +12,13 @@ router = APIRouter(prefix="/skill-gaps", tags=["Skill Gap"])
 
 @router.post("/analyze", response_model=SkillGapOut, status_code=status.HTTP_201_CREATED)
 def analyze(body: SkillGapAnalyzeIn, user: CurrentUser, db: DB):
-    if body.use_ai_actions:
+    # Every job-specific analysis is a Premium capability. The optional AI
+    # actions flag must never control entitlement enforcement.
+    if body.target_type == "JOB":
+        from app.services.subscription_service import require_premium
+
+        require_premium(db, user.id)
+    elif body.use_ai_actions:
         from app.services.subscription_service import require_premium
 
         require_premium(db, user.id)
@@ -20,7 +26,10 @@ def analyze(body: SkillGapAnalyzeIn, user: CurrentUser, db: DB):
     from app.models import ActivityEvent
     db.add(ActivityEvent(user_id=user.id, kind="SKILL_GAP_ANALYZED", ref_id=gap.id))
     db.commit()
-    if body.use_ai_actions:
+    # Job-specific analysis (including its recommendations) must stay fully
+    # deterministic. Optional model-written actions remain available to role
+    # analyses, subject to the existing Premium gate above.
+    if body.use_ai_actions and body.target_type != "JOB":
         open_items = [{"skill": i.skill.name, "current": i.current_level, "required": i.required_level}
                       for i in gap.items if i.state != "STRONG"]
         actions = ai_service.skill_gap_actions(candidate_facts(db, user.id), open_items)
