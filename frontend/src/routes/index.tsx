@@ -164,7 +164,7 @@ function Landing() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
-      <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+      <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 animate-navbar-enter motion-reduce:animate-none">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 max-sm:gap-1 max-sm:[&>.careeros-logo]:w-20 sm:gap-4 sm:px-6">
           <Logo />
           <nav aria-label="Page sections" className="col-start-2 hidden items-center justify-self-center gap-0 lg:flex xl:gap-1">
