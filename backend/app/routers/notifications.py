@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import ValidationError
@@ -89,6 +89,19 @@ def patch_event(event_id: str, body: CalendarEventPatch, user: CurrentUser, db: 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, [{"loc": list(x["loc"]), "msg": x["msg"]} for x in err.errors()])
     for k, v in merged.model_dump().items():
         setattr(e, k, v)
+    if (e.activity_kind == "FOLLOW_UP" and merged.activity_status == "completed"
+            and e.application_id and e.idempotency_key == f"legacy-follow-up:{e.application_id}"):
+        application = db.scalar(select(TrackedApplication).where(
+            TrackedApplication.id == e.application_id,
+            TrackedApplication.user_id == user.id,
+        ))
+        if application and not application.follow_up_done:
+            application.follow_up_done = True
+            application.history = [*(application.history or []), {
+                "at": datetime.now(timezone.utc).isoformat(),
+                "text": "Follow-up marked as done",
+                "by": "you",
+            }]
     db.commit()
     return e
 

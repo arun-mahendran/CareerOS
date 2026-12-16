@@ -4,6 +4,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { calendarEvents, db } from "@/services/backend";
 import { getUserId } from "@/lib/user-data";
+import { canSyncLegacyFollowUp } from "@/lib/application-follow-ups";
 
 export const STAGES = ["saved", "applied", "assessment", "interviewing", "offer", "rejected", "withdrawn"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -46,10 +47,12 @@ export function countPendingFollowUps(
   apps: Pick<Application, "id" | "followUpOn" | "followUpDone">[],
   activities: FollowUpActivitySummary[],
 ): number {
+  const applicationIds = new Set(apps.map((app) => app.id));
   const migratedLegacy = new Set(
     activities.filter((e) => e.idempotency_key?.startsWith("legacy-follow-up:")).map((e) => e.application_id),
   );
-  return activities.filter((e) => e.activity_kind === "FOLLOW_UP" && e.activity_status === "scheduled").length
+  return activities.filter((e) => e.activity_kind === "FOLLOW_UP" && e.activity_status === "scheduled"
+    && e.application_id !== null && applicationIds.has(e.application_id)).length
     + apps.filter((a) => !migratedLegacy.has(a.id) && hasPendingFollowUp(a)).length;
 }
 
@@ -113,14 +116,18 @@ export async function updateApplication(cur: Application, patch: Partial<AppInpu
   if (syncFollowUp || syncInterview) {
     const next = { ...cur, ...patch };
     const events = await calendarEvents.activities(cur.id);
-    if (syncFollowUp) await syncLegacyFollowUp(next, events);
+    const reopenedFollowUp = ("followUpOn" in patch && patch.followUpOn !== cur.followUpOn)
+      || ("followUpDone" in patch && patch.followUpDone === false && cur.followUpDone);
+    if (syncFollowUp) await syncLegacyFollowUp(next, events, reopenedFollowUp);
     if (syncInterview) await syncLegacyInterview(next, events);
   }
 }
 
-async function syncLegacyFollowUp(a: Application, events: Awaited<ReturnType<typeof calendarEvents.activities>>) {
+async function syncLegacyFollowUp(a: Application, events: Awaited<ReturnType<typeof calendarEvents.activities>>, explicitlyReopened: boolean) {
   const idempotency_key = `legacy-follow-up:${a.id}`;
   const existing = events.find((event) => event.idempotency_key === idempotency_key);
+  // A stale legacy date or unrelated application edit must never revive a completed/cancelled event.
+  if (!canSyncLegacyFollowUp(existing?.activity_status, explicitlyReopened)) return;
   if (!a.followUpOn) {
     if (existing && existing.activity_status === "scheduled") {
       await calendarEvents.update(existing.id, { activity_status: "cancelled" });

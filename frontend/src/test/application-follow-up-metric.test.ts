@@ -22,6 +22,7 @@ describe("pending application follow-ups", () => {
       { application_id: "scheduled", activity_kind: "FOLLOW_UP", activity_status: "scheduled" },
       { application_id: "completed", activity_kind: "FOLLOW_UP", activity_status: "completed" },
       { application_id: "cancelled", activity_kind: "FOLLOW_UP", activity_status: "cancelled" },
+      { application_id: null, activity_kind: "FOLLOW_UP", activity_status: "scheduled" },
     ];
     expect(countPendingFollowUps(apps, events)).toBe(1);
   });
@@ -34,5 +35,15 @@ describe("pending application follow-ups", () => {
     }];
     expect(countPendingFollowUps(apps, events)).toBe(1);
     expect(countPendingFollowUps(apps, [{ ...events[0]!, activity_status: "cancelled" }])).toBe(0);
+    expect(countPendingFollowUps(apps, [{ ...events[0]!, activity_status: "completed" }])).toBe(0);
+  });
+
+  it("preserves other pending follow-ups when one event is completed", () => {
+    const apps = [{ id: "app", followUpOn: "2026-12-20", followUpDone: false }];
+    const events = [
+      { application_id: "app", activity_kind: "FOLLOW_UP", activity_status: "completed", idempotency_key: "application-follow_up:one" },
+      { application_id: "app", activity_kind: "FOLLOW_UP", activity_status: "scheduled", idempotency_key: "application-follow_up:two" },
+    ];
+    expect(countPendingFollowUps(apps, events)).toBe(2);
   });
 });

@@ -14,6 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { jobCatalogQuery } from "@/lib/job-catalog";
 import { resumesQuery } from "@/lib/resume/service";
 import { applicationsQuery, countPendingFollowUps, createApplication, deleteApplication, fmtDate, followUpState, JOB_TYPES, STAGE_LABEL, STAGES, updateApplication, type Application, type AppInput, type Stage } from "@/lib/applications";
+import { listPendingFollowUps, type PendingFollowUp } from "@/lib/application-follow-ups";
 import { calendarEvents, type CalendarEventInput, type CalendarEventRecord } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +78,7 @@ function Applications() {
   const [detail, setDetail] = useState<string | null>(null);
   const [del, setDel] = useState<Application | null>(null);
   const [activityForm, setActivityForm] = useState<{ app: Application; kind: "INTERVIEW" | "FOLLOW_UP"; event?: CalendarEventRecord } | null>(null);
+  const [pendingFollowUpsOpen, setPendingFollowUpsOpen] = useState(false);
   const [f, setF] = useState({ q: "", status: "", location: "", type: "", added: "", sort: "updated" });
 
   useEffect(() => { const v = localStorage.getItem("careeros_app_view"); if (v === "kanban" || v === "list") setView(v); }, []);
@@ -90,7 +92,11 @@ function Applications() {
       (!f.q || `${a.company} ${a.title}`.toLowerCase().includes(f.q.toLowerCase())) &&
       (!f.status || a.status === f.status) && (!f.location || a.location === f.location) && (!f.type || a.jobType === f.type) &&
       (!days || now - new Date(a.createdAt).getTime() <= days * 86400000));
-    const nextFollow = (a: Application) => activities.filter((e) => e.application_id === a.id && e.activity_kind === "FOLLOW_UP" && e.activity_status === "scheduled").sort((x, y) => x.starts_at.localeCompare(y.starts_at))[0]?.starts_at.slice(0, 10) ?? (a.followUpOn && !a.followUpDone ? a.followUpOn : "9999");
+    const nextFollow = (a: Application) => {
+      const next = activities.filter((e) => e.application_id === a.id && e.activity_kind === "FOLLOW_UP" && e.activity_status === "scheduled").sort((x, y) => x.starts_at.localeCompare(y.starts_at))[0];
+      const migrated = activities.some((e) => e.application_id === a.id && e.idempotency_key === `legacy-follow-up:${a.id}`);
+      return next?.starts_at.slice(0, 10) ?? (!migrated && !a.followUpDone && a.followUpOn ? a.followUpOn : "9999");
+    };
     return f.sort === "follow"
       ? [...out].sort((x, y) => nextFollow(x).localeCompare(nextFollow(y)))
       : [...out].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
@@ -103,10 +109,10 @@ function Applications() {
   const displayApps = apps.map((a) => {
     const next = appActivities(a).filter((e) => e.activity_kind === "FOLLOW_UP").sort((x, y) => x.starts_at.localeCompare(y.starts_at))[0];
     return next ? { ...a, followUpOn: localDateValue(next.starts_at), followUpDone: false, followUpNote: next.notes ?? "" }
-      : appHasLegacyFollowUp(a) ? { ...a, followUpOn: "", followUpDone: false }
+      : appHasLegacyFollowUp(a) || a.followUpDone ? { ...a, followUpOn: "" }
         : a;
   });
-  const followUps = displayApps.filter((a) => ["overdue", "today", "upcoming"].includes(followUpState(a) ?? ""));
+  const pendingFollowUps = useMemo(() => listPendingFollowUps(apps, activities), [apps, activities]);
   const pendingFollowUpCount = countPendingFollowUps(apps, activities);
   const stats = [
     { label: "Tracked applications", value: apps.length, icon: Briefcase, tone: "bg-accent text-accent-foreground" },
@@ -130,8 +136,19 @@ function Applications() {
     await Promise.all([qc.invalidateQueries({ queryKey: ["calendar_events"] }), qc.invalidateQueries({ queryKey: ["saved_jobs"] })]);
   };
   const updateActivity = async (event: CalendarEventRecord, patch: Partial<CalendarEventInput>) => {
-    await calendarEvents.update(event.id, patch);
-    await Promise.all([qc.invalidateQueries({ queryKey: ["calendar_events"] }), qc.invalidateQueries({ queryKey: ["saved_jobs"] })]);
+    try {
+      await calendarEvents.update(event.id, patch);
+      if (event.activity_kind === "FOLLOW_UP" && event.idempotency_key === `legacy-follow-up:${event.application_id}` && event.application_id) {
+        const application = apps.find((row) => row.id === event.application_id);
+        if (application && patch.activity_status === "completed" && !application.followUpDone) {
+          await updateApplication(application, { followUpDone: true });
+        } else if (application && patch.activity_status === "cancelled" && application.followUpOn) {
+          await updateApplication(application, { followUpOn: "", followUpDone: false });
+        }
+      }
+    } finally {
+      await Promise.all([qc.invalidateQueries({ queryKey: ["calendar_events"] }), qc.invalidateQueries({ queryKey: ["saved_jobs"] })]);
+    }
   };
 
   return (
@@ -158,27 +175,17 @@ function Applications() {
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {stats.map(({ label, value, icon: Icon, tone }) => (
-              <div key={label} className="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-soft">
+              <div key={label} className={cn("flex items-center gap-3 rounded-xl border bg-card p-4 shadow-soft", label === "Pending follow-ups" && "transition-colors hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2")}>
+                {label === "Pending follow-ups" ? <button type="button" onClick={() => setPendingFollowUpsOpen(true)} aria-label={`Pending follow-ups: ${value}. Open list`} className="flex w-full items-center gap-3 text-left focus-visible:outline-none">
+                  <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tone)}><Icon className="size-4" /></span>
+                  <span><span className="block text-xl font-semibold tabular-nums leading-none">{value}</span><span className="mt-1 block text-xs text-muted-foreground">{label}</span></span>
+                </button> : <>
                 <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tone)}><Icon className="size-4" /></span>
                 <div><p className="text-xl font-semibold tabular-nums leading-none">{value}</p><p className="mt-1 text-xs text-muted-foreground">{label}</p></div>
+                </>}
               </div>
             ))}
           </div>
-
-          {followUps.length > 0 && (
-            <section className="rounded-xl border bg-card shadow-soft">
-              <header className="flex items-center gap-2 border-b px-4 py-3"><BellRing className="size-4 text-primary" /><h2 className="text-sm font-semibold">Follow-ups</h2><span className="text-xs text-muted-foreground">next 3 days and overdue</span></header>
-              <ul className="divide-y">
-                {followUps.sort((a, b) => a.followUpOn.localeCompare(b.followUpOn)).map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
-                    <button className="min-w-0 flex-1 text-left" onClick={() => setDetail(a.id)}><span className="font-medium">{a.company}</span> <span className="text-muted-foreground">· {a.followUpNote || a.title}</span></button>
-                    <FollowBadge a={a} />
-                    <button className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-muted" onClick={() => update.mutate({ a, patch: { followUpDone: true } }, { onSuccess: () => toast.success("Follow-up completed") })}><Check className="size-3" /> Mark done</button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
 
           <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5 shadow-soft">
             <label className="flex min-w-48 flex-1 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring/25">
@@ -211,6 +218,31 @@ function Applications() {
         if (form.edit && value.status === "interviewing" && form.edit.status !== "interviewing") setActivityForm({ app: { ...form.edit, ...value }, kind: "INTERVIEW" });
       }} />
       <DetailSheet a={detailApp} onClose={() => setDetail(null)} actions={actions} activities={activities.filter((e) => e.application_id === detailApp?.id && e.activity_kind)} onEditActivity={(event) => setActivityForm({ app: detailApp!, kind: event.activity_kind!, event })} onUpdateActivity={(event, patch) => updateActivity(event, patch).then(() => toast.success("Calendar activity updated")).catch(() => toast.error("Couldn't update activity."))} update={(a, patch) => update.mutate({ a, patch }, { onSuccess: () => toast.success("Saved") })} />
+      <PendingFollowUpsDrawer open={pendingFollowUpsOpen} items={pendingFollowUps} onOpenChange={setPendingFollowUpsOpen}
+        onDone={async (item) => {
+          try {
+            if (item.event) await updateActivity(item.event, { activity_status: "completed" });
+            else { await updateApplication(item.application, { followUpDone: true }); await refresh(); }
+            toast.success("Follow-up completed");
+          } catch (error) {
+            if (!isMaintenanceRejection(error)) toast.error("Couldn't complete this follow-up. Try again.");
+          }
+        }}
+        onEdit={(item) => {
+          setPendingFollowUpsOpen(false);
+          if (item.event && item.event.idempotency_key !== `legacy-follow-up:${item.application.id}`) {
+            setActivityForm({ app: item.application, kind: "FOLLOW_UP", event: item.event });
+          } else setDetail(item.application.id);
+        }}
+        onCancel={async (item) => {
+          try {
+            if (item.event) await updateActivity(item.event, { activity_status: "cancelled" });
+            else { await updateApplication(item.application, { followUpOn: "", followUpDone: false }); await refresh(); }
+            toast.success("Follow-up cancelled");
+          } catch (error) {
+            if (!isMaintenanceRejection(error)) toast.error("Couldn't cancel this follow-up. Try again.");
+          }
+        }} />
       <ActivityDialog activity={activityForm} onClose={() => setActivityForm(null)} onSave={saveActivity} />
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <AlertDialogContent>
@@ -341,6 +373,68 @@ function KanbanView({ apps, actions }: { apps: Application[]; actions: Actions }
 }
 
 /* ───────── Add / edit ───────── */
+
+export function PendingFollowUpsDrawer({ open, items, onOpenChange, onDone, onEdit, onCancel }: {
+  open: boolean; items: PendingFollowUp[]; onOpenChange: (open: boolean) => void;
+  onDone: (item: PendingFollowUp) => Promise<void>; onEdit: (item: PendingFollowUp) => void;
+  onCancel: (item: PendingFollowUp) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (item: PendingFollowUp, action: (item: PendingFollowUp) => Promise<void>) => {
+    setBusy(item.key);
+    try { await action(item); } finally { setBusy(null); }
+  };
+  const status = {
+    overdue: ["Overdue", "border-destructive/30 bg-destructive/10 text-destructive"],
+    today: ["Due today", "border-warning/30 bg-warning/10 text-warning"],
+    upcoming: ["Upcoming", "border-primary/20 bg-primary/10 text-primary"],
+  } as const;
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader className="text-left">
+          <SheetTitle>Pending follow-ups</SheetTitle>
+          <p className="text-sm text-muted-foreground">Review upcoming and overdue follow-ups for your applications.</p>
+        </SheetHeader>
+        {items.length === 0 ? (
+          <div className="mt-12 rounded-xl border border-dashed p-8 text-center">
+            <span className="mx-auto grid size-10 place-items-center rounded-full bg-success/10 text-success"><CheckCircle2 className="size-5" /></span>
+            <p className="mt-3 text-sm font-medium">You're all caught up.</p>
+          </div>
+        ) : (
+          <ul className="mt-5 space-y-3">
+            {items.map((item) => {
+              const [label, tone] = status[item.status];
+              const time = item.event?.all_day
+                ? item.startsAt.toLocaleDateString(undefined, { dateStyle: "medium" })
+                : item.startsAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+              return (
+                <li key={item.key} className="rounded-xl border bg-card p-4 shadow-soft">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">{item.application.company}</p>
+                      <p className="mt-0.5 truncate text-sm text-muted-foreground">{item.application.title}</p>
+                    </div>
+                    <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", tone)}>{label}</span>
+                  </div>
+                  <dl className="mt-3 space-y-1 text-xs">
+                    <div className="flex gap-2"><dt className="text-muted-foreground">Purpose</dt><dd>{item.purpose}</dd></div>
+                    <div className="flex gap-2"><dt className="text-muted-foreground">Scheduled</dt><dd>{time}</dd></div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
+                    <button type="button" disabled={busy !== null} onClick={() => void run(item, onDone)} className={cn(btn, "text-success")}><Check className="size-3.5" /> Mark done</button>
+                    <button type="button" disabled={busy !== null} onClick={() => onEdit(item)} className={btn}><Pencil className="size-3.5" /> Edit</button>
+                    <button type="button" disabled={busy !== null} onClick={() => void run(item, onCancel)} className={cn(btn, "text-destructive")}><X className="size-3.5" /> Cancel</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
 
 const emptyInput = (): AppInput => ({ status: "applied", company: "", title: "", location: "", jobType: "", jobUrl: "", careerUrl: "", salary: "", notes: "", appliedOn: "", followUpOn: "", followUpDone: false, followUpNote: "", interviewAt: "", resumeId: "" });
 
