@@ -278,7 +278,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+      <div
+        data-scroll-restoration-id="authenticated-content"
+        className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+      >
         <div className="flex h-12 shrink-0 items-center justify-between border-b px-5 md:hidden">
           <Logo to="/dashboard" />
           <button
