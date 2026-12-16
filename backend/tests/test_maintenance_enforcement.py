@@ -1,5 +1,6 @@
 import os
 from types import SimpleNamespace
+import pytest
 
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_SECRET_KEY"] = "maintenance-tests-only-not-a-production-secret"
@@ -19,6 +20,7 @@ from app.models.user import Role
 from app.main import enforce_maintenance_mode
 from app.routers.notifications import router as notifications_router
 from app.services import notification_service
+from app.services import activity_reminders
 from app.services import maintenance_service
 from app.routers import AdminUser
 from app import main
@@ -99,7 +101,8 @@ def test_admin_prefix_remains_available_but_keeps_admin_authorization(monkeypatc
     assert authorized.json() == {"ok": True}
 
 
-def test_unread_count_requires_auth_and_allows_admin_only_during_maintenance(monkeypatch):
+@pytest.mark.parametrize("refresh", [False, True])
+def test_unread_count_requires_auth_and_allows_admin_only_during_maintenance(monkeypatch, refresh):
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     User.__table__.create(engine)
     db = Session(engine, expire_on_commit=False)
@@ -117,6 +120,8 @@ def test_unread_count_requires_auth_and_allows_admin_only_during_maintenance(mon
     monkeypatch.setattr(main, "get_platform_settings", lambda _db: settings)
     monkeypatch.setattr(maintenance_service, "get_platform_settings", lambda _db: settings)
     monkeypatch.setattr(notification_service, "unread_count", lambda _db, _user_id: 3)
+    generated = []
+    monkeypatch.setattr(activity_reminders, "generate", lambda _db, user_id, _zone: generated.append(user_id))
 
     app = FastAPI()
     app.add_exception_handler(HTTPException, main.http_error)
@@ -124,29 +129,38 @@ def test_unread_count_requires_auth_and_allows_admin_only_during_maintenance(mon
     app.include_router(notifications_router, prefix="/api/v1")
     app.dependency_overrides[get_db] = lambda: db
     client = TestClient(app)
+    def count(headers=None):
+        if refresh:
+            return client.post("/api/v1/notifications/refresh-unread-count", json={}, headers=headers)
+        return client.get("/api/v1/notifications/unread-count", headers=headers)
     admin_headers = {"Authorization": f"Bearer {create_access_token(admin.id, Role.ADMIN.value, admin.token_version)}"}
     candidate_headers = {"Authorization": f"Bearer {create_access_token(candidate.id, Role.CANDIDATE.value, candidate.token_version)}"}
 
-    assert client.get("/api/v1/notifications/unread-count", headers=admin_headers).json() == {"count": 3}
-    assert client.get("/api/v1/notifications/unread-count", headers=candidate_headers).json() == {"count": 3}
+    assert count(admin_headers).json() == {"count": 3}
+    assert count(candidate_headers).json() == {"count": 3}
 
     settings.maintenance_enabled = True
-    assert client.get("/api/v1/notifications/unread-count", headers=admin_headers).json() == {"count": 3}
+    assert count(admin_headers).json() == {"count": 3}
     assert client.put("/api/v1/notifications/read-all", headers=admin_headers).status_code == 503
 
-    blocked = client.get("/api/v1/notifications/unread-count", headers=candidate_headers)
+    before_blocked = len(generated)
+    blocked = count(candidate_headers)
     assert blocked.status_code == 503
     assert blocked.json()["error"]["code"] == "MAINTENANCE_MODE"
 
     # A forged administrator role claim cannot elevate a candidate whose database role is unchanged.
     spoofed_admin_headers = {"Authorization": f"Bearer {create_access_token(candidate.id, Role.ADMIN.value, candidate.token_version)}"}
-    spoofed = client.get("/api/v1/notifications/unread-count", headers=spoofed_admin_headers)
+    spoofed = count(spoofed_admin_headers)
     assert spoofed.status_code == 503
     assert spoofed.json()["error"]["code"] == "MAINTENANCE_MODE"
+    assert len(generated) == before_blocked
 
     settings.maintenance_enabled = False
-    assert client.get("/api/v1/notifications/unread-count", headers=admin_headers).json() == {"count": 3}
-    assert client.get("/api/v1/notifications/unread-count", headers=candidate_headers).json() == {"count": 3}
-    assert client.get("/api/v1/notifications/unread-count").status_code == 401
+    assert count(admin_headers).json() == {"count": 3}
+    assert count(candidate_headers).json() == {"count": 3}
+    before_unauthorized = len(generated)
+    assert count().status_code == 401
+    assert len(generated) == before_unauthorized
+    assert len(generated) == (5 if refresh else 0)
     db.close()
     engine.dispose()

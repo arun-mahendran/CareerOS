@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, CheckCheck } from "lucide-react";
+import { Bell, CalendarDays, BellRing, Check, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
 import { PageHeader } from "@/components/app-shell";
@@ -33,7 +33,7 @@ function Notifications() {
           : items.length === 0 ? <p className="px-6 py-8 text-sm text-muted-foreground">No notifications yet.</p>
           : items.map((n) => (
           <div key={n.id} className="flex items-center gap-4 px-6 py-4 transition-colors hover:bg-muted/50">
-            <span className="grid size-9 place-items-center rounded-full bg-accent text-accent-foreground"><Bell className="size-4" /></span>
+            <span className="grid size-9 place-items-center rounded-full bg-accent text-accent-foreground">{n.type === "INTERVIEW" ? <CalendarDays className="size-4" /> : n.type === "APPLICATION" ? <BellRing className="size-4" /> : <Bell className="size-4" />}</span>
             <div className="min-w-0 flex-1 break-words">
               <p className="text-xs text-muted-foreground">{n.type.replaceAll("_", " ")}{!n.read_at && " · Unread"}</p>
               <p className="text-sm font-medium">{n.title}</p>

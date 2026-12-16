@@ -4,6 +4,10 @@ from pydantic import BaseModel, Field
 from app.schemas import ORM
 
 
+class NotificationRefresh(BaseModel):
+    timezone: str = Field(default="UTC", min_length=1, max_length=100)
+
+
 class UnreadCountOut(BaseModel):
     count: int = Field(ge=0)
 

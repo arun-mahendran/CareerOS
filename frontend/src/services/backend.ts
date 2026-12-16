@@ -409,8 +409,12 @@ export type PaymentRecord = {
 
 // Only the configured FastAPI server supplies notification records.
 export const notifications = {
-  list: () => request<NotificationRecord[]>("/notifications"),
-  unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
+  list: () => request<NotificationRecord[]>("/notifications/refresh", {
+    method: "POST", body: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  }),
+  unreadCount: () => request<{ count: number }>("/notifications/refresh-unread-count", {
+    method: "POST", body: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  }),
   read: (id: string) =>
     request<NotificationRecord>(`/notifications/${encodeURIComponent(id)}/read`, { method: "PUT" }),
   readAll: () => request<void>("/notifications/read-all", { method: "PUT" }),
@@ -862,6 +866,10 @@ const cloud = async <T>(
 const CAL_COLS = "id,type,title,notes,location,all_day,starts_at,ends_at,application_id,activity_kind,activity_status,interview_mode,meeting_url,follow_up_purpose,idempotency_key";
 
 export const calendarEvents = {
+  get: (id: string): Promise<CalendarEventRecord> =>
+    USE_API
+      ? request<CalendarEventRecord>(`/calendar/events/${encodeURIComponent(id)}`)
+      : cloud(calTable().select(CAL_COLS).eq("id", id).single()),
   activities: (applicationId?: string): Promise<CalendarEventRecord[]> =>
     USE_API
       ? Promise.all(["INTERVIEW", "FOLLOW_UP"].map((activity_kind) =>

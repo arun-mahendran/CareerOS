@@ -58,6 +58,8 @@ async def enforce_maintenance_mode(request: Request, call_next):
         or path == "/api/v1/system/maintenance"
         or path == "/api/v1/subscription/webhooks/razorpay"
         or (request.method == "GET" and path == "/api/v1/notifications/unread-count")
+        # The replacement count refresh has the same authenticated role check as GET.
+        or (request.method == "POST" and path == "/api/v1/notifications/refresh-unread-count")
         or path == "/api/v1/admin"
         or path.startswith("/api/v1/admin/")
         or path == "/api/v1/auth"

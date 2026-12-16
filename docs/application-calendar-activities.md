@@ -14,7 +14,7 @@ The change reuses `calendar_events` and adds nullable `activity_kind`, `intervie
 
 `calendar_events.application_id` gains backend `ON DELETE SET NULL` behavior. Hosted mode validates application ownership in a trigger and clears the link when an application is deleted, retaining the Calendar event. Any preexisting missing or cross-owner application links are detached while their Calendar events remain. Existing legacy application follow-up and interview dates are copied into Calendar activity rows using stable migration keys. Original application columns and all existing Calendar rows remain intact. This avoids making older clients dependent on the new fields.
 
-The migration does not create notification preferences, a worker, a cron job, email, or push delivery. The current system has no reliable scheduled reminder delivery mechanism. Activities appear in Calendar and remain visible as in-app records; scheduled delivery is not promised.
+The migration does not create notification preferences, a worker, a cron job, email, or push delivery. FastAPI now supports [request-based in-app reminders](request-based-reminders.md) through the existing notification refresh lifecycle. Exact-time or closed-app delivery is not promised; hosted notifications remain unavailable.
 
 ## Apply procedure (requires separate approval)
 

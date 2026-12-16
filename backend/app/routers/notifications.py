@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -8,12 +8,29 @@ from sqlalchemy.exc import IntegrityError
 from app.models import CalendarEvent, TrackedApplication
 from app.routers import DB, CurrentUser
 from app.schemas.application import CalendarEventIn, CalendarEventOut, CalendarEventPatch
-from app.schemas.notification import NotificationOut, UnreadCountOut
+from app.schemas.notification import NotificationOut, UnreadCountOut, NotificationRefresh
+from app.services import activity_reminders
 from app.services import get_owned, notification_service
 from app.services.maintenance_service import require_auth_allowed
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 calendar = APIRouter(prefix="/calendar", tags=["Calendar"])
+
+
+@router.post("/refresh", response_model=list[NotificationOut])
+def refresh_notifications(body: NotificationRefresh, response: Response, user: CurrentUser, db: DB):
+    require_auth_allowed(db, user.role)
+    activity_reminders.generate(db, user.id, body.timezone)
+    response.headers["Cache-Control"] = "no-store"
+    return notification_service.list_for(db, user.id)
+
+
+@router.post("/refresh-unread-count", response_model=UnreadCountOut)
+def refresh_unread(body: NotificationRefresh, response: Response, user: CurrentUser, db: DB):
+    require_auth_allowed(db, user.role)
+    activity_reminders.generate(db, user.id, body.timezone)
+    response.headers["Cache-Control"] = "no-store"
+    return {"count": notification_service.unread_count(db, user.id)}
 
 
 @router.get("", response_model=list[NotificationOut])

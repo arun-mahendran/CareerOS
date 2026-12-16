@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { isMaintenanceRejection } from "@/services/api";
+import { ApiError, isMaintenanceRejection } from "@/services/api";
 import {
   AlarmClock, BookOpen, Briefcase, CalendarDays, CalendarOff, ChevronLeft, ChevronRight, ClipboardCheck,
   Clock, ExternalLink, FileWarning, Hammer, MapPin, Pencil, Plus, RefreshCw, Trash2, type LucideIcon, CircleDot,
@@ -23,6 +23,9 @@ import { calendarEvents, type CalendarEventInput, type CalendarEventRecord } fro
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/calendar")({
+  validateSearch: (search: Record<string, unknown>): { event?: string } =>
+    typeof search["event"] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search["event"])
+      ? { event: search["event"] } : {},
   head: () => ({ meta: [{ title: "Calendar — CareerOS" }, { name: "description", content: "Plan your interviews, deadlines, and career activities." }, { property: "og:title", content: "Calendar — CareerOS" }, { property: "og:description", content: "Plan your interviews, deadlines, and career activities." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: CalendarPage,
 });
@@ -53,6 +56,9 @@ const duration = (e: CalendarEventRecord) => {
 };
 
 function CalendarPage() {
+  const { event: linkedEvent } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const closeLinkedEvent = () => void navigate({ search: {}, replace: true });
   const [view, setView] = useState<CalView>("month");
   const [cursor, setCursor] = useState(() => startOfDay(new Date()));
   const [selected, setSelected] = useState(() => startOfDay(new Date()));
@@ -143,8 +149,29 @@ function CalendarPage() {
       {editing && <EventDialog key={editing.event?.id ?? "new"} initial={editing.event} day={editing.day} onClose={() => setEditing(null)}
         onSaved={(e) => { setEditing(null); const d = eventLocalDay(e); setSelected(d); if (view !== "agenda") setCursor(d); }} />}
       {detail && <EventDetails event={detail} onClose={() => setDetail(null)} onEdit={() => { setEditing({ event: detail, day: eventLocalDay(detail) }); setDetail(null); }} />}
+      {linkedEvent && <LinkedCalendarEvent id={linkedEvent} onClose={closeLinkedEvent} onEdit={(event) => {
+        setEditing({ event, day: eventLocalDay(event) }); closeLinkedEvent();
+      }} />}
     </>
   );
+}
+
+export function LinkedCalendarEvent({ id, onClose, onEdit }: {
+  id: string; onClose: () => void; onEdit: (event: CalendarEventRecord) => void;
+}) {
+  const query = useQuery({ queryKey: ["calendar_events", "detail", id], queryFn: () => calendarEvents.get(id), retry: false });
+  if (query.data && !query.isError) return <EventDetails event={query.data} onClose={onClose} onEdit={() => onEdit(query.data)} />;
+  const missing = query.error instanceof ApiError && query.error.status === 404;
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent>
+    <DialogHeader><DialogTitle>Calendar activity</DialogTitle>
+      <DialogDescription>{query.isPending ? "Loading activity…" : missing
+        ? "This activity was deleted or is no longer available. Your notification remains in your history."
+        : "We couldn't load this activity. Please try again."}</DialogDescription></DialogHeader>
+    <DialogFooter>
+      {query.isError && !missing && <button onClick={() => void query.refetch()} className="rounded-lg border px-4 py-2 text-sm">Retry</button>}
+      <button onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">Close</button>
+    </DialogFooter>
+  </DialogContent></Dialog>;
 }
 
 function weekTitle(s: Date) {
