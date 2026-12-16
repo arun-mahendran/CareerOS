@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
-import { AlertCircle, BellRing, Briefcase, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Compass, ExternalLink, FileText, Info, KanbanSquare, List, MessagesSquare, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, Trophy, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BellRing, Briefcase, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Compass, ExternalLink, FileText, Info, KanbanSquare, List, MessagesSquare, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, Trophy, X } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { CompanyMark } from "@/components/brand";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -175,15 +175,20 @@ function Applications() {
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {stats.map(({ label, value, icon: Icon, tone }) => (
-              <div key={label} className={cn("flex items-center gap-3 rounded-xl border bg-card p-4 shadow-soft", label === "Pending follow-ups" && "transition-colors hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2")}>
-                {label === "Pending follow-ups" ? <button type="button" onClick={() => setPendingFollowUpsOpen(true)} aria-label={`Pending follow-ups: ${value}. Open list`} className="flex w-full items-center gap-3 text-left focus-visible:outline-none">
+              label === "Pending follow-ups" ? (
+                <button key={label} type="button" onClick={() => setPendingFollowUpsOpen(true)} aria-label={`Pending follow-ups: ${value}. View all`} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-soft transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                   <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tone)}><Icon className="size-4" /></span>
-                  <span><span className="block text-xl font-semibold tabular-nums leading-none">{value}</span><span className="mt-1 block text-xs text-muted-foreground">{label}</span></span>
-                </button> : <>
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tone)}><Icon className="size-4" /></span>
-                <div><p className="text-xl font-semibold tabular-nums leading-none">{value}</p><p className="mt-1 text-xs text-muted-foreground">{label}</p></div>
-                </>}
-              </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2"><span className="text-xl font-semibold tabular-nums leading-none">{value}</span><span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">View all<ArrowRight className="size-3.5" /></span></span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{label}</span>
+                  </span>
+                </button>
+              ) : (
+                <div key={label} className="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-soft">
+                  <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tone)}><Icon className="size-4" /></span>
+                  <div><p className="text-xl font-semibold tabular-nums leading-none">{value}</p><p className="mt-1 text-xs text-muted-foreground">{label}</p></div>
+                </div>
+              )
             ))}
           </div>
 
