@@ -2,7 +2,7 @@
 // (owner-only). Swap these functions for src/services/api.ts once the
 // FastAPI server is hosted — the page only depends on this module.
 import { queryOptions } from "@tanstack/react-query";
-import { db } from "@/services/backend";
+import { calendarEvents, db } from "@/services/backend";
 import { getUserId } from "@/lib/user-data";
 
 export const STAGES = ["saved", "applied", "assessment", "interviewing", "offer", "rejected", "withdrawn"] as const;
@@ -30,6 +30,28 @@ export type Application = {
 };
 
 export type AppInput = Omit<Application, "id" | "fromCatalog" | "history" | "createdAt" | "updatedAt" | "jobId"> & { jobId?: string };
+
+export function hasPendingFollowUp(a: Pick<Application, "followUpOn" | "followUpDone">): boolean {
+  return Boolean(a.followUpOn) && !a.followUpDone;
+}
+
+export type FollowUpActivitySummary = {
+  application_id: string | null;
+  activity_kind?: string | null;
+  activity_status?: string;
+  idempotency_key?: string | null;
+};
+
+export function countPendingFollowUps(
+  apps: Pick<Application, "id" | "followUpOn" | "followUpDone">[],
+  activities: FollowUpActivitySummary[],
+): number {
+  const migratedLegacy = new Set(
+    activities.filter((e) => e.idempotency_key?.startsWith("legacy-follow-up:")).map((e) => e.application_id),
+  );
+  return activities.filter((e) => e.activity_kind === "FOLLOW_UP" && e.activity_status === "scheduled").length
+    + apps.filter((a) => !migratedLegacy.has(a.id) && hasPendingFollowUp(a)).length;
+}
 
 function fromRow(r: Row): Application {
   return {
@@ -84,6 +106,54 @@ export async function updateApplication(cur: Application, patch: Partial<AppInpu
   if (note) events.push(ev(note));
   const { error } = await t().update({ ...toRow(patch), history: events, updated_at: new Date().toISOString() }).eq("id", cur.id);
   if (error) throw error;
+  const syncFollowUp = (["followUpOn", "followUpDone", "followUpNote", "company", "title"] as const)
+    .some((key) => key in patch && patch[key] !== cur[key]);
+  const syncInterview = (["interviewAt", "company", "title"] as const)
+    .some((key) => key in patch && patch[key] !== cur[key]);
+  if (syncFollowUp || syncInterview) {
+    const next = { ...cur, ...patch };
+    const events = await calendarEvents.activities(cur.id);
+    if (syncFollowUp) await syncLegacyFollowUp(next, events);
+    if (syncInterview) await syncLegacyInterview(next, events);
+  }
+}
+
+async function syncLegacyFollowUp(a: Application, events: Awaited<ReturnType<typeof calendarEvents.activities>>) {
+  const idempotency_key = `legacy-follow-up:${a.id}`;
+  const existing = events.find((event) => event.idempotency_key === idempotency_key);
+  if (!a.followUpOn) {
+    if (existing && existing.activity_status === "scheduled") {
+      await calendarEvents.update(existing.id, { activity_status: "cancelled" });
+    }
+    return;
+  }
+  const value = {
+    type: "REMINDER", title: `Follow-up: ${a.company} — ${a.title}`, notes: a.followUpNote || null, location: null,
+    all_day: true, starts_at: `${a.followUpOn}T00:00:00Z`, ends_at: null, application_id: a.id,
+    activity_kind: "FOLLOW_UP" as const, activity_status: a.followUpDone ? "completed" as const : "scheduled" as const,
+    follow_up_purpose: "other" as const, idempotency_key,
+  };
+  if (existing) await calendarEvents.update(existing.id, value);
+  else await calendarEvents.create(value);
+}
+
+async function syncLegacyInterview(a: Application, events: Awaited<ReturnType<typeof calendarEvents.activities>>) {
+  const idempotency_key = `legacy-interview:${a.id}`;
+  const existing = events.find((event) => event.idempotency_key === idempotency_key);
+  if (!a.interviewAt) {
+    if (existing && existing.activity_status === "scheduled") {
+      await calendarEvents.update(existing.id, { activity_status: "cancelled" });
+    }
+    return;
+  }
+  const value = {
+    type: "INTERVIEW", title: `Interview: ${a.company} — ${a.title}`, notes: null, location: null,
+    all_day: false, starts_at: new Date(a.interviewAt).toISOString(), ends_at: null, application_id: a.id,
+    activity_kind: "INTERVIEW" as const, activity_status: "scheduled" as const,
+    idempotency_key,
+  };
+  if (existing) await calendarEvents.update(existing.id, value);
+  else await calendarEvents.create(value);
 }
 
 export async function deleteApplication(id: string) {

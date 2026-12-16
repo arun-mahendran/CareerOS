@@ -3,8 +3,9 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-from app.models import CalendarEvent
+from app.models import CalendarEvent, TrackedApplication
 from app.routers import DB, CurrentUser
 from app.schemas.application import CalendarEventIn, CalendarEventOut, CalendarEventPatch
 from app.schemas.notification import NotificationOut, UnreadCountOut
@@ -38,10 +39,15 @@ def read(notification_id: str, user: CurrentUser, db: DB):
 
 @calendar.get("/events", response_model=list[CalendarEventOut])
 def events(user: CurrentUser, db: DB, start: datetime | None = None, end: datetime | None = None,
-           type: str | None = None):
+           type: str | None = None, application_id: str | None = None,
+           activity_kind: str | None = None):
     stmt = select(CalendarEvent).where(CalendarEvent.user_id == user.id)
     if type:
         stmt = stmt.where(CalendarEvent.type == type)
+    if application_id:
+        stmt = stmt.where(CalendarEvent.application_id == application_id)
+    if activity_kind:
+        stmt = stmt.where(CalendarEvent.activity_kind == activity_kind)
     if start:
         stmt = stmt.where(CalendarEvent.starts_at >= start)
     if end:
@@ -59,6 +65,7 @@ def patch_event(event_id: str, body: CalendarEventPatch, user: CurrentUser, db: 
     e = get_owned(db, CalendarEvent, event_id, user.id)
     current = CalendarEventOut.model_validate(e, from_attributes=True).model_dump(exclude={"id"})
     current.update(body.model_dump(exclude_unset=True))
+    _validate_application_owner(db, user.id, current.get("application_id"))
     try:
         merged = CalendarEventIn(**current)  # re-validate title, category and start/end order
     except ValidationError as err:
@@ -71,19 +78,50 @@ def patch_event(event_id: str, body: CalendarEventPatch, user: CurrentUser, db: 
 
 @calendar.post("/events", response_model=CalendarEventOut, status_code=status.HTTP_201_CREATED)
 def create_event(body: CalendarEventIn, user: CurrentUser, db: DB):
+    _validate_application_owner(db, user.id, body.application_id)
+    if body.idempotency_key:
+        existing = db.scalar(select(CalendarEvent).where(
+            CalendarEvent.user_id == user.id,
+            CalendarEvent.idempotency_key == body.idempotency_key,
+        ))
+        if existing:
+            return existing
     e = CalendarEvent(user_id=user.id, **body.model_dump())
     db.add(e)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if body.idempotency_key:
+            existing = db.scalar(select(CalendarEvent).where(
+                CalendarEvent.user_id == user.id,
+                CalendarEvent.idempotency_key == body.idempotency_key,
+            ))
+            if existing:
+                return existing
+        raise
     return e
 
 
 @calendar.put("/events/{event_id}", response_model=CalendarEventOut)
 def update_event(event_id: str, body: CalendarEventIn, user: CurrentUser, db: DB):
+    _validate_application_owner(db, user.id, body.application_id)
     e = get_owned(db, CalendarEvent, event_id, user.id)
     for k, v in body.model_dump().items():
         setattr(e, k, v)
     db.commit()
     return e
+
+
+def _validate_application_owner(db: DB, user_id: str, application_id: str | None) -> None:
+    if application_id is None:
+        return
+    application = db.scalar(select(TrackedApplication.id).where(
+        TrackedApplication.id == application_id,
+        TrackedApplication.user_id == user_id,
+    ))
+    if application is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Application not found")
 
 
 @calendar.delete("/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)

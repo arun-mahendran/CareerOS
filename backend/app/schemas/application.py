@@ -68,6 +68,12 @@ class CalendarEventIn(BaseModel):
     ends_at: datetime | None = None
     application_id: str | None = None
     interview_id: str | None = None
+    activity_kind: str | None = None
+    activity_status: str = "scheduled"
+    interview_mode: str | None = None
+    meeting_url: str | None = Field(default=None, max_length=1000)
+    follow_up_purpose: str | None = None
+    idempotency_key: str | None = Field(default=None, max_length=200)
 
     @field_validator("title")
     @classmethod
@@ -82,6 +88,45 @@ class CalendarEventIn(BaseModel):
         from app.models.notification import EVENT_TYPES
         if v not in EVENT_TYPES:
             raise ValueError("Unknown event category")
+        return v
+
+    @field_validator("meeting_url")
+    @classmethod
+    def _meeting_url(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        from urllib.parse import urlparse
+        parsed = urlparse(v.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("Meeting link must be a valid HTTP or HTTPS URL")
+        return v.strip()
+
+    @field_validator("activity_kind")
+    @classmethod
+    def _activity_kind(cls, v: str | None) -> str | None:
+        if v not in {None, "INTERVIEW", "FOLLOW_UP"}:
+            raise ValueError("Unknown activity kind")
+        return v
+
+    @field_validator("activity_status")
+    @classmethod
+    def _activity_status(cls, v: str) -> str:
+        if v not in {"scheduled", "completed", "cancelled"}:
+            raise ValueError("Unknown activity status")
+        return v
+
+    @field_validator("interview_mode")
+    @classmethod
+    def _interview_mode(cls, v: str | None) -> str | None:
+        if v not in {None, "virtual", "in_person", "phone"}:
+            raise ValueError("Unknown interview mode")
+        return v
+
+    @field_validator("follow_up_purpose")
+    @classmethod
+    def _follow_up_purpose(cls, v: str | None) -> str | None:
+        if v not in {None, "application_status_inquiry", "interview_follow_up", "recruiter_communication", "offer_follow_up", "other"}:
+            raise ValueError("Unknown follow-up purpose")
         return v
 
     @model_validator(mode="after")
@@ -102,6 +147,11 @@ class CalendarEventPatch(BaseModel):
     starts_at: datetime | None = None
     ends_at: datetime | None = None
     application_id: str | None = None
+    activity_kind: str | None = None
+    activity_status: str | None = None
+    interview_mode: str | None = None
+    meeting_url: str | None = None
+    follow_up_purpose: str | None = None
 
 
 class CalendarEventOut(CalendarEventIn):

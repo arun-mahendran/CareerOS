@@ -56,6 +56,19 @@ def test_blank_title_and_unknown_category_rejected(ctx):
     assert client.post("/calendar/events", json={**BODY, "type": "PARTY"}).status_code == 422
 
 
+def test_activity_validation_and_repeated_submission_are_safe(ctx):
+    client, _ = ctx
+    payload = {**BODY, "activity_kind": "FOLLOW_UP", "follow_up_purpose": "application_status_inquiry",
+               "idempotency_key": "follow-up-once"}
+    first = client.post("/calendar/events", json=payload)
+    second = client.post("/calendar/events", json=payload)
+    assert first.status_code == 201 and second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
+    assert len(client.get("/calendar/events?activity_kind=FOLLOW_UP").json()) == 1
+    assert client.post("/calendar/events", json={**BODY, "meeting_url": "javascript:alert(1)"}).status_code == 422
+    assert client.post("/calendar/events", json={**BODY, "activity_status": "waiting"}).status_code == 422
+
+
 def test_other_user_cannot_read_edit_or_delete(ctx):
     client, current = ctx
     e = client.post("/calendar/events", json=BODY).json()

@@ -13,7 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { jobCatalogQuery } from "@/lib/job-catalog";
 import { resumesQuery } from "@/lib/resume/service";
-import { applicationsQuery, createApplication, deleteApplication, fmtDate, followUpState, JOB_TYPES, STAGE_LABEL, STAGES, updateApplication, type Application, type AppInput, type Stage } from "@/lib/applications";
+import { applicationsQuery, countPendingFollowUps, createApplication, deleteApplication, fmtDate, followUpState, JOB_TYPES, STAGE_LABEL, STAGES, updateApplication, type Application, type AppInput, type Stage } from "@/lib/applications";
+import { calendarEvents, type CalendarEventInput, type CalendarEventRecord } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/applications")({
@@ -48,10 +49,15 @@ function FollowBadge({ a }: { a: Application }) {
   return <span className="whitespace-nowrap text-sm">{fmtDate(a.followUpOn)}{label && <span className={cn("ml-1.5 text-[11px] font-medium", tone)}>{label}</span>}</span>;
 }
 
+function localDateValue(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function useApps() {
   const qc = useQueryClient();
   const q = useQuery(applicationsQuery);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["saved_jobs"] });
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["saved_jobs"] }), qc.invalidateQueries({ queryKey: ["calendar_events"] })]);
   const update = useMutation({
     mutationFn: ({ a, patch }: { a: Application; patch: Partial<AppInput> }) => updateApplication(a, patch),
     onSuccess: refresh,
@@ -62,11 +68,15 @@ function useApps() {
 
 function Applications() {
   const { q, update, refresh } = useApps();
+  const qc = useQueryClient();
+  const activityQuery = useQuery({ queryKey: ["calendar_events", "activities"], queryFn: () => calendarEvents.activities() });
   const apps = q.data ?? [];
+  const activities = activityQuery.data ?? [];
   const [view, setView] = useState<"list" | "kanban">("list");
   const [form, setForm] = useState<{ open: boolean; edit?: Application | undefined }>({ open: false });
   const [detail, setDetail] = useState<string | null>(null);
   const [del, setDel] = useState<Application | null>(null);
+  const [activityForm, setActivityForm] = useState<{ app: Application; kind: "INTERVIEW" | "FOLLOW_UP"; event?: CalendarEventRecord } | null>(null);
   const [f, setF] = useState({ q: "", status: "", location: "", type: "", added: "", sort: "updated" });
 
   useEffect(() => { const v = localStorage.getItem("careeros_app_view"); if (v === "kanban" || v === "list") setView(v); }, []);
@@ -80,24 +90,49 @@ function Applications() {
       (!f.q || `${a.company} ${a.title}`.toLowerCase().includes(f.q.toLowerCase())) &&
       (!f.status || a.status === f.status) && (!f.location || a.location === f.location) && (!f.type || a.jobType === f.type) &&
       (!days || now - new Date(a.createdAt).getTime() <= days * 86400000));
+    const nextFollow = (a: Application) => activities.filter((e) => e.application_id === a.id && e.activity_kind === "FOLLOW_UP" && e.activity_status === "scheduled").sort((x, y) => x.starts_at.localeCompare(y.starts_at))[0]?.starts_at.slice(0, 10) ?? (a.followUpOn && !a.followUpDone ? a.followUpOn : "9999");
     return f.sort === "follow"
-      ? [...out].sort((x, y) => (x.followUpOn && !x.followUpDone ? x.followUpOn : "9999").localeCompare(y.followUpOn && !y.followUpDone ? y.followUpOn : "9999"))
+      ? [...out].sort((x, y) => nextFollow(x).localeCompare(nextFollow(y)))
       : [...out].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
-  }, [apps, f]);
+  }, [apps, f, activities]);
   const active = f.q || f.status || f.location || f.type || f.added;
 
   const count = (s: Stage) => apps.filter((a) => a.status === s).length;
-  const followUps = apps.filter((a) => ["overdue", "today", "upcoming"].includes(followUpState(a) ?? ""));
+  const appActivities = (a: Application) => activities.filter((e) => e.application_id === a.id && e.activity_status === "scheduled");
+  const appHasLegacyFollowUp = (a: Application) => activities.some((e) => e.application_id === a.id && e.idempotency_key === `legacy-follow-up:${a.id}`);
+  const displayApps = apps.map((a) => {
+    const next = appActivities(a).filter((e) => e.activity_kind === "FOLLOW_UP").sort((x, y) => x.starts_at.localeCompare(y.starts_at))[0];
+    return next ? { ...a, followUpOn: localDateValue(next.starts_at), followUpDone: false, followUpNote: next.notes ?? "" }
+      : appHasLegacyFollowUp(a) ? { ...a, followUpOn: "", followUpDone: false }
+        : a;
+  });
+  const followUps = displayApps.filter((a) => ["overdue", "today", "upcoming"].includes(followUpState(a) ?? ""));
+  const pendingFollowUpCount = countPendingFollowUps(apps, activities);
   const stats = [
-    { label: "Total applications", value: apps.length, icon: Briefcase, tone: "bg-accent text-accent-foreground" },
+    { label: "Tracked applications", value: apps.length, icon: Briefcase, tone: "bg-accent text-accent-foreground" },
     { label: "Applied", value: count("applied"), icon: Send, tone: "bg-primary/10 text-primary" },
-    { label: "Interviews", value: count("interviewing"), icon: MessagesSquare, tone: "bg-warning/15 text-warning" },
+    { label: "Interviewing", value: count("interviewing"), icon: MessagesSquare, tone: "bg-warning/15 text-warning" },
     { label: "Offers", value: count("offer"), icon: Trophy, tone: "bg-success/10 text-success" },
-    { label: "Follow-ups", value: followUps.length, icon: BellRing, tone: "bg-destructive/10 text-destructive" },
+    { label: "Pending follow-ups", value: pendingFollowUpCount, icon: BellRing, tone: "bg-destructive/10 text-destructive" },
   ];
   const detailApp = apps.find((a) => a.id === detail) ?? null;
-  const setStatus = (a: Application, s: Stage) => update.mutate({ a, patch: { status: s } }, { onSuccess: () => toast.success(`Moved to ${STAGE_LABEL[s]}`) });
-  const actions = { open: (a: Application) => setDetail(a.id), edit: (a: Application) => setForm({ open: true, edit: a }), remove: (a: Application) => setDel(a), setStatus };
+  const setStatus = (a: Application, s: Stage) => update.mutate({ a, patch: { status: s } }, { onSuccess: () => {
+    toast.success(`Moved to ${STAGE_LABEL[s]}`);
+    if (s === "interviewing" && a.status !== "interviewing") setActivityForm({ app: a, kind: "INTERVIEW" });
+  } });
+  const actions = { open: (a: Application) => setDetail(a.id), edit: (a: Application) => setForm({ open: true, edit: a }), remove: (a: Application) => setDel(a), setStatus,
+    scheduleInterview: (a: Application) => setActivityForm({ app: a, kind: "INTERVIEW" }),
+    scheduleFollowUp: (a: Application) => setActivityForm({ app: a, kind: "FOLLOW_UP" }),
+  };
+  const saveActivity = async (event: CalendarEventInput, existing?: CalendarEventRecord) => {
+    if (existing) await calendarEvents.update(existing.id, event);
+    else await calendarEvents.create(event);
+    await Promise.all([qc.invalidateQueries({ queryKey: ["calendar_events"] }), qc.invalidateQueries({ queryKey: ["saved_jobs"] })]);
+  };
+  const updateActivity = async (event: CalendarEventRecord, patch: Partial<CalendarEventInput>) => {
+    await calendarEvents.update(event.id, patch);
+    await Promise.all([qc.invalidateQueries({ queryKey: ["calendar_events"] }), qc.invalidateQueries({ queryKey: ["saved_jobs"] })]);
+  };
 
   return (
     <>
@@ -165,14 +200,18 @@ function Applications() {
 
           {filtered.length === 0 ? (
             <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">No applications match these filters.</div>
-          ) : view === "list" ? <ListView apps={filtered} actions={actions} /> : <KanbanView apps={filtered} actions={actions} />}
+          ) : view === "list" ? <ListView apps={filtered.map((a) => displayApps.find((x) => x.id === a.id) ?? a)} actions={actions} /> : <KanbanView apps={filtered.map((a) => displayApps.find((x) => x.id === a.id) ?? a)} actions={actions} />}
 
           <p className="flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" /> CareerOS helps you organize your applications. Status information is based on your updates — employers confirm applications on their own portals.</p>
         </div>
       )}
 
-      <AppForm open={form.open} edit={form.edit} existing={apps} onClose={() => setForm({ open: false })} onSaved={refresh} />
-      <DetailSheet a={detailApp} onClose={() => setDetail(null)} actions={actions} update={(a, patch) => update.mutate({ a, patch }, { onSuccess: () => toast.success("Saved") })} />
+      <AppForm open={form.open} edit={form.edit} existing={apps} onClose={() => setForm({ open: false })} onSaved={(value) => {
+        refresh();
+        if (form.edit && value.status === "interviewing" && form.edit.status !== "interviewing") setActivityForm({ app: { ...form.edit, ...value }, kind: "INTERVIEW" });
+      }} />
+      <DetailSheet a={detailApp} onClose={() => setDetail(null)} actions={actions} activities={activities.filter((e) => e.application_id === detailApp?.id && e.activity_kind)} onEditActivity={(event) => setActivityForm({ app: detailApp!, kind: event.activity_kind!, event })} onUpdateActivity={(event, patch) => updateActivity(event, patch).then(() => toast.success("Calendar activity updated")).catch(() => toast.error("Couldn't update activity."))} update={(a, patch) => update.mutate({ a, patch }, { onSuccess: () => toast.success("Saved") })} />
+      <ActivityDialog activity={activityForm} onClose={() => setActivityForm(null)} onSave={saveActivity} />
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Delete this application?</AlertDialogTitle><AlertDialogDescription>{del?.title} at {del?.company}, with its notes and history, will be removed from your organizer.</AlertDialogDescription></AlertDialogHeader>
@@ -185,7 +224,7 @@ function Applications() {
   );
 }
 
-type Actions = { open: (a: Application) => void; edit: (a: Application) => void; remove: (a: Application) => void; setStatus: (a: Application, s: Stage) => void };
+type Actions = { open: (a: Application) => void; edit: (a: Application) => void; remove: (a: Application) => void; setStatus: (a: Application, s: Stage) => void; scheduleInterview: (a: Application) => void; scheduleFollowUp: (a: Application) => void };
 
 function RowMenu({ a, actions }: { a: Application; actions: Actions }) {
   return (
@@ -194,6 +233,8 @@ function RowMenu({ a, actions }: { a: Application; actions: Actions }) {
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuItem onSelect={() => actions.open(a)}>View details</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.edit(a)}><Pencil className="size-4" /> Edit application</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => actions.scheduleInterview(a)}><CalendarDays className="size-4" /> Schedule interview</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => actions.scheduleFollowUp(a)}><BellRing className="size-4" /> Schedule follow-up</DropdownMenuItem>
         {a.jobUrl && <DropdownMenuItem asChild><a href={a.jobUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open official job</a></DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => actions.remove(a)} className="text-destructive focus:text-destructive"><Trash2 className="size-4" /> Delete</DropdownMenuItem>
@@ -303,7 +344,7 @@ function KanbanView({ apps, actions }: { apps: Application[]; actions: Actions }
 
 const emptyInput = (): AppInput => ({ status: "applied", company: "", title: "", location: "", jobType: "", jobUrl: "", careerUrl: "", salary: "", notes: "", appliedOn: "", followUpOn: "", followUpDone: false, followUpNote: "", interviewAt: "", resumeId: "" });
 
-function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; edit?: Application | undefined; existing: Application[]; onClose: () => void; onSaved: () => void }) {
+function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; edit?: Application | undefined; existing: Application[]; onClose: () => void; onSaved: (value: AppInput) => void }) {
   const { data: resumes } = useQuery({ ...resumesQuery, enabled: open });
   const catalog = useQuery({ ...jobCatalogQuery, enabled: open });
   const jobs = catalog.data?.jobs ?? [];
@@ -342,7 +383,7 @@ function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; ed
       const clean = { ...v, company: v.company.trim(), title: v.title.trim() };
       if (edit) await updateApplication(edit, clean); else await createApplication(clean);
       toast.success(edit ? "Application updated" : "Application added");
-      onSaved(); onClose();
+      onSaved(v); onClose();
     } catch (x) {
       if (!isMaintenanceRejection(x)) toast.error((x as Error).message || "Couldn't save. Try again.");
     } finally { setBusy(false); }
@@ -400,9 +441,88 @@ function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; ed
   );
 }
 
+function ActivityDialog({ activity, onClose, onSave }: {
+  activity: { app: Application; kind: "INTERVIEW" | "FOLLOW_UP"; event?: CalendarEventRecord } | null;
+  onClose: () => void;
+  onSave: (event: CalendarEventInput, existing?: CalendarEventRecord) => Promise<void>;
+}) {
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("09:00");
+  const [mode, setMode] = useState<"virtual" | "in_person" | "phone">("virtual");
+  const [link, setLink] = useState("");
+  const [location, setLocation] = useState("");
+  const [purpose, setPurpose] = useState<NonNullable<CalendarEventInput["follow_up_purpose"]>>("application_status_inquiry");
+  const [notes, setNotes] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!activity) return;
+    const e = activity.event;
+    const start = e ? new Date(e.starts_at) : new Date(Date.now() + 86400000);
+    setDate(start.getFullYear() + "-" + String(start.getMonth() + 1).padStart(2, "0") + "-" + String(start.getDate()).padStart(2, "0"));
+    setTime(e ? String(start.getHours()).padStart(2, "0") + ":" + String(start.getMinutes()).padStart(2, "0") : activity.kind === "INTERVIEW" ? "10:00" : "09:00");
+    setTitle(e?.title ?? (activity.kind === "INTERVIEW" ? "Interview: " : "Follow-up: ") + activity.app.company + " — " + activity.app.title);
+    setMode(e?.interview_mode ?? "virtual");
+    setLink(e?.meeting_url ?? "");
+    setLocation(e?.location ?? "");
+    setPurpose(e?.follow_up_purpose ?? "application_status_inquiry");
+    setNotes(e?.notes ?? "");
+    setKey(e?.idempotency_key ?? "application-" + activity.kind.toLowerCase() + ":" + activity.app.id + ":" + crypto.randomUUID());
+  }, [activity]);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activity || !date || !time) return;
+    setBusy(true);
+    try {
+      const starts_at = new Date(date + "T" + time).toISOString();
+      const value: CalendarEventInput = {
+        type: activity.kind === "INTERVIEW" ? "INTERVIEW" : "REMINDER",
+        title, notes: notes || null, location: location || null, all_day: false,
+        starts_at, ends_at: activity.kind === "INTERVIEW" ? new Date(new Date(starts_at).getTime() + 3600000).toISOString() : null,
+        application_id: activity.app.id, activity_kind: activity.kind, activity_status: activity.event?.activity_status ?? "scheduled",
+        interview_mode: activity.kind === "INTERVIEW" ? mode : null, meeting_url: activity.kind === "INTERVIEW" ? link || null : null,
+        follow_up_purpose: activity.kind === "FOLLOW_UP" ? purpose : null, idempotency_key: activity.event?.idempotency_key ?? key,
+      };
+      await onSave(value, activity.event);
+      toast.success(activity.kind === "INTERVIEW" ? "Interview added to Calendar" : "Follow-up added to Calendar");
+      onClose();
+    } catch (error) {
+      if (!isMaintenanceRejection(error)) toast.error("Couldn't save this Calendar activity. Try again.");
+    } finally { setBusy(false); }
+  };
+  const isInterview = activity?.kind === "INTERVIEW";
+  return (
+    <Dialog open={!!activity} onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader><DialogTitle>{activity?.event ? "Edit" : "Schedule"} {isInterview ? "interview" : "follow-up"}</DialogTitle><DialogDescription>{activity?.app.company} · {activity?.app.title}. This activity will also appear in Calendar.</DialogDescription></DialogHeader>
+        <form onSubmit={submit} className="space-y-3">
+          <label className="block text-xs font-medium">{isInterview ? "Interview round or title" : "Follow-up title"}<input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className={cn(input, "mt-1.5")} /></label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium">Date<input required type="date" value={date} onChange={(e) => setDate(e.target.value)} className={cn(input, "mt-1.5")} /></label>
+            <label className="block text-xs font-medium">Time<input required type="time" value={time} onChange={(e) => setTime(e.target.value)} className={cn(input, "mt-1.5")} /></label>
+          </div>
+          {isInterview ? <>
+            <label className="block text-xs font-medium">Interview mode<select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className={cn(input, "mt-1.5")}><option value="virtual">Virtual</option><option value="in_person">In-person</option><option value="phone">Phone</option></select></label>
+            <label className="block text-xs font-medium">Meeting link<input type="url" value={link} onChange={(e) => setLink(e.target.value)} className={cn(input, "mt-1.5")} placeholder="https://…" /></label>
+            <label className="block text-xs font-medium">Location<input value={location} onChange={(e) => setLocation(e.target.value)} className={cn(input, "mt-1.5")} /></label>
+          </> : <label className="block text-xs font-medium">Follow-up purpose<select value={purpose ?? "other"} onChange={(e) => setPurpose(e.target.value as NonNullable<typeof purpose>)} className={cn(input, "mt-1.5")}><option value="application_status_inquiry">Application status inquiry</option><option value="interview_follow_up">Interview follow-up</option><option value="recruiter_communication">Recruiter communication</option><option value="offer_follow_up">Offer follow-up</option><option value="other">Other</option></select></label>}
+          <label className="block text-xs font-medium">Notes <span className="font-normal text-muted-foreground">optional</span><textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={cn(input, "mt-1.5")} /></label>
+          <p className="text-xs text-muted-foreground">Calendar reminders are recorded here. Automatic email or push delivery is not available.</p>
+          <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className={btn} onClick={onClose}>{activity?.event ? "Close" : "Skip for now"}</button><button className={btnPrimary} disabled={busy}>{busy ? "Saving…" : activity?.event ? "Save changes" : isInterview ? "Schedule interview" : "Schedule follow-up"}</button></div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /* ───────── Details drawer ───────── */
 
-function DetailSheet({ a, onClose, actions, update }: { a: Application | null; onClose: () => void; actions: Actions; update: (a: Application, patch: Partial<AppInput>) => void }) {
+function DetailSheet({ a, onClose, actions, update, activities, onEditActivity, onUpdateActivity }: {
+  a: Application | null; onClose: () => void; actions: Actions; update: (a: Application, patch: Partial<AppInput>) => void;
+  activities: CalendarEventRecord[]; onEditActivity: (event: CalendarEventRecord) => void;
+  onUpdateActivity: (event: CalendarEventRecord, patch: Partial<CalendarEventInput>) => void;
+}) {
   const { data: resumes } = useQuery({ ...resumesQuery, enabled: !!a });
   const [fu, setFu] = useState("");
   useEffect(() => setFu(a?.followUpOn ?? ""), [a?.id, a?.followUpOn]);
@@ -441,6 +561,15 @@ function DetailSheet({ a, onClose, actions, update }: { a: Application | null; o
             </dl>
 
             <H>Follow-up</H>
+            <button className={btn} onClick={() => actions.scheduleFollowUp(a)}><BellRing className="size-4" /> Schedule follow-up</button>
+            {activities.filter((e) => e.activity_kind === "FOLLOW_UP").map((event) => (
+              <div key={event.id} className="mt-2 rounded-lg border p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div><p className="text-sm font-medium">{event.title}</p><p className="text-xs text-muted-foreground">{new Date(event.starts_at).toLocaleString()} · {event.activity_status}</p>{event.notes && <p className="mt-1 text-sm text-muted-foreground">{event.notes}</p>}</div>
+                  {event.activity_status === "scheduled" && <div className="flex gap-2"><button className="text-xs text-primary hover:underline" onClick={() => onEditActivity(event)}>Edit</button><button className="text-xs text-success hover:underline" onClick={() => onUpdateActivity(event, { activity_status: "completed" })}>Complete</button><button className="text-xs text-destructive hover:underline" onClick={() => onUpdateActivity(event, { activity_status: "cancelled" })}>Cancel</button></div>}
+                </div>
+              </div>
+            ))}
             <div className="flex items-center gap-2">
               <input type="date" value={fu} onChange={(e) => setFu(e.target.value)} className={cn(input, "flex-1")} aria-label="Follow-up date" />
               <button className={btn} disabled={fu === a.followUpOn} onClick={() => update(a, { followUpOn: fu, followUpDone: false })}>Set</button>
@@ -461,6 +590,12 @@ function DetailSheet({ a, onClose, actions, update }: { a: Application | null; o
             </div>
 
             <H>Interview preparation</H>
+            <button className={btn} onClick={() => actions.scheduleInterview(a)}><CalendarDays className="size-4" /> Schedule interview</button>
+            {activities.filter((e) => e.activity_kind === "INTERVIEW").map((event) => (
+              <div key={event.id} className="mt-2 rounded-lg border p-3 text-sm">
+                <div className="flex items-start justify-between gap-3"><div><p className="font-medium">{event.title}</p><p className="text-xs text-muted-foreground">{new Date(event.starts_at).toLocaleString()} · {event.interview_mode ?? ""}</p>{event.meeting_url && <a className="text-xs text-primary hover:underline" href={event.meeting_url} target="_blank" rel="noreferrer">Meeting link</a>}</div>{event.activity_status === "scheduled" && <button className="text-xs text-primary hover:underline" onClick={() => onEditActivity(event)}>Edit</button>}</div>
+              </div>
+            ))}
             <Row k="Interview date">{a.interviewAt && new Date(a.interviewAt).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}</Row>
             <div className="mt-2 flex gap-2"><Link to="/interviews" className={btn}><MessagesSquare className="size-4" /> Interview prep</Link><Link to="/calendar" className={btn}><CalendarDays className="size-4" /> Calendar</Link></div>
 

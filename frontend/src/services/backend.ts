@@ -841,8 +841,14 @@ export type CalendarEventRecord = {
   starts_at: string;
   ends_at: string | null;
   application_id: string | null;
+  activity_kind?: "INTERVIEW" | "FOLLOW_UP" | null;
+  activity_status?: "scheduled" | "completed" | "cancelled";
+  interview_mode?: "virtual" | "in_person" | "phone" | null;
+  meeting_url?: string | null;
+  follow_up_purpose?: "application_status_inquiry" | "interview_follow_up" | "recruiter_communication" | "offer_follow_up" | "other" | null;
+  idempotency_key?: string | null;
 };
-export type CalendarEventInput = Omit<CalendarEventRecord, "id">;
+export type CalendarEventInput = Omit<CalendarEventRecord, "id" | "activity_kind" | "activity_status" | "interview_mode" | "meeting_url" | "follow_up_purpose" | "idempotency_key"> & Partial<Pick<CalendarEventRecord, "activity_kind" | "activity_status" | "interview_mode" | "meeting_url" | "follow_up_purpose" | "idempotency_key">>;
 
 const calTable = () =>
   (supabase as unknown as { from: (t: string) => any }).from("calendar_events");
@@ -853,23 +859,40 @@ const cloud = async <T>(
   if (error) throw new Error(error.message);
   return data;
 };
-const CAL_COLS = "id,type,title,notes,location,all_day,starts_at,ends_at,application_id";
+const CAL_COLS = "id,type,title,notes,location,all_day,starts_at,ends_at,application_id,activity_kind,activity_status,interview_mode,meeting_url,follow_up_purpose,idempotency_key";
 
 export const calendarEvents = {
-  list: (start: string, end: string): Promise<CalendarEventRecord[]> =>
+  activities: (applicationId?: string): Promise<CalendarEventRecord[]> =>
     USE_API
-      ? request<CalendarEventRecord[]>("/calendar/events", { query: { start, end } })
+      ? Promise.all(["INTERVIEW", "FOLLOW_UP"].map((activity_kind) =>
+          request<CalendarEventRecord[]>("/calendar/events", { query: { application_id: applicationId, activity_kind } }),
+        )).then((lists) => lists.flat())
+      : cloud((() => {
+          let q = calTable().select(CAL_COLS).in("activity_kind", ["INTERVIEW", "FOLLOW_UP"]).order("starts_at");
+          if (applicationId) q = q.eq("application_id", applicationId);
+          return q;
+        })()),
+  list: (start: string, end: string, filters: { applicationId?: string; activityKind?: string } = {}): Promise<CalendarEventRecord[]> =>
+    USE_API
+      ? request<CalendarEventRecord[]>("/calendar/events", { query: { start, end, application_id: filters.applicationId, activity_kind: filters.activityKind } })
       : cloud(
-          calTable()
+          (() => {
+            let q = calTable()
             .select(CAL_COLS)
             .gte("starts_at", start)
             .lte("starts_at", end)
-            .order("starts_at"),
+            .order("starts_at");
+            if (filters.applicationId) q = q.eq("application_id", filters.applicationId);
+            if (filters.activityKind) q = q.eq("activity_kind", filters.activityKind);
+            return q;
+          })(),
         ),
   create: (b: CalendarEventInput): Promise<CalendarEventRecord> =>
     USE_API
       ? request<CalendarEventRecord>("/calendar/events", { method: "POST", body: b })
-      : cloud(calTable().insert(b).select(CAL_COLS).single()),
+      : cloud((b.idempotency_key
+          ? calTable().upsert(b, { onConflict: "user_id,idempotency_key" })
+          : calTable().insert(b)).select(CAL_COLS).single()),
   update: (id: string, b: Partial<CalendarEventInput>): Promise<CalendarEventRecord> =>
     USE_API
       ? request<CalendarEventRecord>(`/calendar/events/${encodeURIComponent(id)}`, {

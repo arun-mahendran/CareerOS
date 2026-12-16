@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
 import {
   AlarmClock, BookOpen, Briefcase, CalendarDays, CalendarOff, ChevronLeft, ChevronRight, ClipboardCheck,
-  Clock, FileWarning, Hammer, MapPin, Pencil, Plus, RefreshCw, Trash2, type LucideIcon, CircleDot,
+  Clock, ExternalLink, FileWarning, Hammer, MapPin, Pencil, Plus, RefreshCw, Trash2, type LucideIcon, CircleDot,
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -470,6 +470,7 @@ function EventDetails({ event: e, onClose, onEdit }: { event: CalendarEventRecor
             <div className="flex gap-3"><CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" /><dd>{day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</dd></div>
             <div className="flex gap-3"><Clock className="h-4 w-4 shrink-0 text-muted-foreground" /><dd>{timeLabel(e)}{duration(e) ? ` (${duration(e)})` : ""}</dd></div>
             {e.location && <div className="flex gap-3"><MapPin className="h-4 w-4 shrink-0 text-muted-foreground" /><dd className="break-words">{e.location}</dd></div>}
+            {e.meeting_url && <div className="flex gap-3"><ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" /><dd><a className="text-primary hover:underline" href={e.meeting_url} target="_blank" rel="noreferrer">Join interview</a></dd></div>}
             {e.application_id && <div className="flex gap-3"><Briefcase className="h-4 w-4 shrink-0 text-muted-foreground" /><dd>{app ? `${app.title}${app.company ? ` — ${app.company}` : ""}` : "Linked application"}</dd></div>}
             {e.notes && <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-muted-foreground">{e.notes}</p>}
           </dl>
