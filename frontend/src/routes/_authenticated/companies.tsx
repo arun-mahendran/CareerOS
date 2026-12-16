@@ -132,23 +132,23 @@ function Companies() {
 
 function CompanyPagination({ page, pageCount, onPageChange }: { page: number; pageCount: number; onPageChange: (page: number) => void }) {
   const pages = paginationPages(page, pageCount);
-  const buttonClass = "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-md border bg-card px-2 text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const buttonClass = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[13px] font-medium transition-colors after:absolute after:inset-[6px] after:rounded-lg after:transition-colors hover:after:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:text-muted-foreground/50 sm:size-8 sm:after:inset-0";
 
   return (
-    <nav aria-label="Company results pages" className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
-      <button type="button" aria-label="Go to previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className={cn(buttonClass, "px-2.5")}>
-        <ChevronLeft className="size-4" /><span>Previous</span>
+    <nav aria-label="Company results pages" className="mt-6 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
+      <button type="button" aria-label="Previous page" title="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className={buttonClass}>
+        <ChevronLeft aria-hidden="true" className="relative z-10 size-4" />
       </button>
       {pages.map((number, index) => number === null ? (
-        <span key={`ellipsis-${index}`} aria-hidden="true" className="grid size-9 place-items-center text-muted-foreground"><MoreHorizontal className="size-4" /></span>
+        <span key={`ellipsis-${index}`} aria-hidden="true" className="grid size-8 shrink-0 place-items-center text-muted-foreground"><MoreHorizontal className="size-4" /></span>
       ) : (
         <button key={number} type="button" aria-label={`Go to page ${number}`} aria-current={number === page ? "page" : undefined}
-          onClick={() => onPageChange(number)} className={cn(buttonClass, "w-9 px-0", number === page && "border-primary bg-accent font-semibold text-accent-foreground")}>
-          {number}
+          onClick={() => onPageChange(number)} className={cn(buttonClass, number === page && "text-primary-foreground after:bg-primary hover:after:bg-primary")}>
+          <span className="relative z-10">{number}</span>
         </button>
       ))}
-      <button type="button" aria-label="Go to next page" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} className={cn(buttonClass, "px-2.5")}>
-        <span>Next</span><ChevronRight className="size-4" />
+      <button type="button" aria-label="Next page" title="Next page" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} className={buttonClass}>
+        <ChevronRight aria-hidden="true" className="relative z-10 size-4" />
       </button>
     </nav>
   );
