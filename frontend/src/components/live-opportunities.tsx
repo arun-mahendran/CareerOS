@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { jobs, type JobFilters } from "@/services/backend";
 import { useSavedJobs } from "@/lib/use-save-job";
 import { toCatalogJob } from "@/lib/job-catalog";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 
 const MODES = ["All", "Remote", "Hybrid", "On-site"] as const;
@@ -21,14 +22,6 @@ function useDebounced<T>(v: T, ms = 350) {
     return () => clearTimeout(t);
   }, [v, ms]);
   return d;
-}
-
-function ago(iso: string | null) {
-  if (!iso) return null;
-  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
 
 /** Opportunities from the CareerOS server (PostgreSQL), refreshed on open and every few minutes. */
@@ -58,6 +51,7 @@ export function LiveOpportunities() {
   const data = res.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   const meta = data?.meta;
+  const lastSyncTime = formatRelativeTime(meta?.last_successful_sync);
 
   return (
     <>
@@ -69,7 +63,7 @@ export function LiveOpportunities() {
             ? "No company job boards are configured yet."
             : `${meta.healthy_sources === meta.configured_sources
                 ? `${meta.configured_sources} company career ${meta.configured_sources === 1 ? "site" : "sites"}`
-                : `${meta.healthy_sources} of ${meta.configured_sources} company career ${meta.configured_sources === 1 ? "site" : "sites"}`} · ${meta.last_successful_sync ? `Last updated ${ago(meta.last_successful_sync)}` : "Not synced yet"}`}
+                : `${meta.healthy_sources} of ${meta.configured_sources} company career ${meta.configured_sources === 1 ? "site" : "sites"}`} · ${lastSyncTime ? `Last updated ${lastSyncTime}` : meta.last_successful_sync ? "Last updated time unavailable" : "Not synced yet"}`}
         </p>
       )}
 
