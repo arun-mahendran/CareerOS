@@ -38,17 +38,11 @@ export const Route = createFileRoute("/_authenticated/settings")({
 const themeOptions: {
   value: ThemePreference;
   label: string;
-  description: string;
   Icon: typeof Sun;
 }[] = [
-  { value: "light", label: "Light", description: "A bright, clear workspace", Icon: Sun },
-  { value: "dark", label: "Dark", description: "Easy on the eyes in low light", Icon: Moon },
-  {
-    value: "system",
-    label: "System default",
-    description: "Match this device's appearance",
-    Icon: Monitor,
-  },
+  { value: "system", label: "System default", Icon: Monitor },
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
 ];
 
 function ThemePreview({ preference }: { preference: ThemePreference }) {
@@ -76,7 +70,10 @@ function ThemePreview({ preference }: { preference: ThemePreference }) {
   );
 
   return (
-    <div aria-hidden="true" className="flex h-[58px] gap-1 overflow-hidden rounded-lg bg-muted p-1">
+    <div
+      aria-hidden="true"
+      className="hidden h-[46px] gap-1 overflow-hidden rounded-lg bg-muted p-1 sm:flex"
+    >
       {preference === "system" ? (
         <>
           {pane(false)}
@@ -145,11 +142,16 @@ function Settings() {
             <div
               role="radiogroup"
               aria-label="Theme preference"
-              className="grid gap-3 sm:grid-cols-3"
+              className="grid grid-cols-3 gap-2 sm:gap-3"
             >
-              {themeOptions.map(({ value, label, description, Icon }) => {
+              {themeOptions.map(({ value, label, Icon }) => {
                 const selected = preference === value;
                 const id = `theme-${value}`;
+                const indicator = selected ? (
+                  <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                ) : (
+                  <span className="size-4 shrink-0 rounded-full border border-muted-foreground/40" />
+                );
                 return (
                   <div key={value} className="relative">
                     <input
@@ -163,28 +165,24 @@ function Settings() {
                     />
                     <label
                       htmlFor={id}
-                      className={`block h-full cursor-pointer rounded-xl border p-3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${
+                      className={`block h-full min-h-11 cursor-pointer rounded-xl border p-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 sm:p-3 ${
                         selected
                           ? "border-primary bg-primary/5"
                           : "border-border bg-background hover:border-primary/50 hover:bg-accent/40"
                       }`}
                     >
                       <ThemePreview preference={value} />
-                      <div className="mt-3 flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-h-10 flex-col items-center justify-center gap-1 sm:mt-2 sm:min-h-7 sm:flex-row sm:justify-between sm:gap-2">
+                        <div className="flex w-full items-center justify-between sm:w-auto sm:justify-start sm:gap-2">
                           <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                          <span className="text-sm font-medium">{label}</span>
+                          <span className="hidden text-sm font-medium sm:inline">{label}</span>
+                          <span className="sm:hidden">{indicator}</span>
                         </div>
-                        {selected ? (
-                          <CircleCheck
-                            className="size-4 shrink-0 text-primary"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <span className="size-4 shrink-0 rounded-full border border-muted-foreground/40" />
-                        )}
+                        <span className="w-full break-words text-center text-xs leading-4 sm:hidden">
+                          {label}
+                        </span>
+                        <span className="hidden sm:block">{indicator}</span>
                       </div>
-                      <p className="mt-1 pl-6 text-xs text-muted-foreground">{description}</p>
                     </label>
                   </div>
                 );

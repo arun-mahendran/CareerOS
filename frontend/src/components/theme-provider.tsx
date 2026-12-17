@@ -13,9 +13,9 @@ const ThemeContext = createContext<{
 function readPreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === "dark" || stored === "system" || stored === "light" ? stored : "light";
+    return stored === "dark" || stored === "light" || stored === "system" ? stored : "system";
   } catch {
-    return "light";
+    return "system";
   }
 }
 
@@ -27,12 +27,13 @@ function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
-// Runs before first paint; an unset preference intentionally defaults to light.
-export const THEME_INIT_SCRIPT = `(function(){var d=false;try{var t=localStorage.getItem('${STORAGE_KEY}');d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)}catch(e){}document.documentElement.classList.toggle('dark',d)})()`;
+// Runs before first paint; an unset preference follows the operating system.
+export const THEME_INIT_SCRIPT = `(function(){var d=false;try{var t=localStorage.getItem('${STORAGE_KEY}');d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)}catch(e){try{d=matchMedia('(prefers-color-scheme: dark)').matches}catch(e2){}}document.documentElement.classList.toggle('dark',d)})()`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, updateTheme] = useState<Theme>("light");
-  const [preference, updatePreference] = useState<ThemePreference>("light");
+  const [preference, updatePreference] = useState<ThemePreference>("system");
+  const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -42,6 +43,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       updatePreference(nextPreference);
       updateTheme(nextTheme);
       applyTheme(nextTheme);
+      setInitialized(true);
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === STORAGE_KEY) sync();
@@ -53,7 +55,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (preference !== "system") return;
+    if (!initialized || preference !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncSystemTheme = () => {
       const nextTheme = resolveTheme("system", media.matches);
@@ -69,7 +71,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     media.addListener(syncSystemTheme);
     return () => media.removeListener(syncSystemTheme);
-  }, [preference]);
+  }, [initialized, preference]);
 
   const setTheme = (nextPreference: ThemePreference) => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");

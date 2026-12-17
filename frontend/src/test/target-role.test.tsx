@@ -504,6 +504,14 @@ it("shows saved theme choices and actual billing and connected account details i
   expect(screen.getByRole("radio", { name: /Light/ })).toBeChecked();
   expect(screen.getByRole("radio", { name: /Dark/ })).toBeInTheDocument();
   expect(screen.getByRole("radio", { name: /System default/ })).toBeInTheDocument();
+  expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual([
+    "system",
+    "light",
+    "dark",
+  ]);
+  expect(screen.queryByText("A bright, clear workspace")).toBeNull();
+  expect(screen.queryByText("Easy on the eyes in low light")).toBeNull();
+  expect(screen.queryByText("Match this device's appearance")).toBeNull();
   expect(screen.getByText("CareerOS Premium")).toBeVisible();
   expect(screen.getByText("Active")).toBeVisible();
   expect(screen.getByText("Email and password")).toBeVisible();

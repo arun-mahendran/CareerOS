@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThemeProvider, useTheme } from "@/components/theme-provider";
+import { THEME_INIT_SCRIPT, ThemeProvider, useTheme } from "@/components/theme-provider";
 
 let systemDark: boolean;
 const changeHandlers = new Set<() => void>();
@@ -78,18 +78,51 @@ describe("Shared CareerOS theme", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
-  it("defaults new visitors to light even when the operating system is dark", () => {
+  it("defaults new visitors to System default and follows the operating system", () => {
     systemDark = true;
     render(
       <ThemeProvider>
         <Controls />
       </ThemeProvider>,
     );
-    expect(screen.getByTestId("resolved-theme")).toHaveTextContent("light");
-    expect(screen.getByTestId("theme-preference")).toHaveTextContent("light");
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(screen.getByTestId("resolved-theme")).toHaveTextContent("dark");
+    expect(screen.getByTestId("theme-preference")).toHaveTextContent("system");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(localStorage.getItem("careeros-theme")).toBeNull();
-    expect(changeHandlers.size).toBe(0);
+    expect(changeHandlers.size).toBe(1);
+
+    systemDark = false;
+    act(() => changeHandlers.forEach((handler) => handler()));
+    expect(screen.getByTestId("resolved-theme")).toHaveTextContent("light");
+    expect(screen.getByTestId("theme-preference")).toHaveTextContent("system");
+  });
+
+  it("restores a saved System default preference and applies it before first paint", () => {
+    systemDark = true;
+    localStorage.setItem("careeros-theme", "system");
+    render(
+      <ThemeProvider>
+        <Controls />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId("resolved-theme")).toHaveTextContent("dark");
+    expect(screen.getByTestId("theme-preference")).toHaveTextContent("system");
+    expect(changeHandlers.size).toBe(1);
+  });
+
+  it("uses the startup script to honor saved overrides and default to the system theme", () => {
+    const initializeTheme = new Function(THEME_INIT_SCRIPT) as () => void;
+    systemDark = true;
+    initializeTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    localStorage.setItem("careeros-theme", "light");
+    initializeTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+    localStorage.setItem("careeros-theme", "dark");
+    initializeTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("follows OS changes only while System default is selected", () => {
