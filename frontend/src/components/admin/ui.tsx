@@ -5,7 +5,6 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { PIPELINE } from "@/lib/admin-data";
 import { cn } from "@/lib/utils";
 
 export function AdminPage({ title, sub, crumbs = [], right, children, live = false }: { title: string; sub?: string; crumbs?: { label: string; to?: string }[]; right?: ReactNode; children: ReactNode; live?: boolean }) {
@@ -122,13 +121,30 @@ export function FilterSelect({ label, value, options, onChange }: { label: strin
   );
 }
 
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+export function Table({
+  head,
+  children,
+  compact = false,
+  tableClassName,
+  columnWidths,
+}: {
+  head: string[];
+  children: ReactNode;
+  compact?: boolean;
+  tableClassName?: string;
+  columnWidths?: string[];
+}) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="min-w-0 overflow-x-auto">
+      <table className={cn("w-full text-sm", tableClassName)}>
+        {columnWidths && (
+          <colgroup>
+            {columnWidths.map((width, index) => <col key={head[index] ?? index} style={{ width }} />)}
+          </colgroup>
+        )}
         <thead>
           <tr className="border-b bg-surface text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-            {head.map((h) => <th key={h} scope="col" className="whitespace-nowrap px-5 py-2.5 font-medium">{h}</th>)}
+            {head.map((h) => <th key={h} scope="col" className={cn("whitespace-nowrap py-2.5 font-medium", compact ? "px-2.5" : "px-5")}>{h}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y">{children}</tbody>
@@ -187,18 +203,3 @@ export function Confirm({ trigger, title, desc, action, onConfirm }: { trigger: 
 
 export const btn = "inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 export const btnPrimary = "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-export function Pipeline({ active }: { active?: number }) {
-  return (
-    <ol className="flex flex-wrap items-center gap-2 px-5 py-4">
-      {PIPELINE.map((step, i) => (
-        <li key={step} className="flex items-center gap-2">
-          <span className={cn("rounded-lg border px-3 py-1.5 text-xs", i === active ? "border-primary/30 bg-primary/10 font-medium text-primary" : "bg-surface")}>
-            <span className="mr-1.5 text-muted-foreground tabular-nums">{i + 1}</span>{step}
-          </span>
-          {i < PIPELINE.length - 1 && <ChevronRight className="size-3.5 text-muted-foreground" />}
-        </li>
-      ))}
-    </ol>
-  );
-}

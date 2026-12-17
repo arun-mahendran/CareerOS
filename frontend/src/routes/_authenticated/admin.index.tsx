@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, Building2, Users, CalendarPlus, Sparkles, RefreshCw, Mail, AlertTriangle } from "lucide-react";
-import { AdminPage, StatCard, Panel, Table, td, StatusBadge, Pipeline, btn, Empty } from "@/components/admin/ui";
+import { AdminPage, StatCard, Panel, Table, td, StatusBadge, btn, Empty } from "@/components/admin/ui";
 import { BackendRequired } from "@/components/admin/backend-required";
 import { USE_API, adminAnalytics, jobSources } from "@/services/backend";
 
@@ -38,7 +38,6 @@ function Dashboard() {
             <StatCard label="Notifications created today" value={d.notifications.total} icon={Mail} />
             <StatCard label="Source sync errors" value={d.sources.filter((s) => s.status === "ERROR").length} icon={AlertTriangle} tone={d.sources.some((s) => s.status === "ERROR") ? "danger" : "default"} />
           </div>
-          <Panel title="How jobs reach candidates" sub="From official career sources to follower notifications" className="mt-6"><Pipeline /></Panel>
           <Panel title="Job source health" right={<Link to="/admin/sources" className={btn}>All sources</Link>} className="mt-6">
             {d.sources.length === 0 ? <Empty text="No official job boards are configured yet." /> : <Table head={["Source", "Company", "Status", "Jobs", "Last successful sync", "Latest new jobs"]}>
               {d.sources.map((s) => <tr key={s.id} className="hover:bg-surface">

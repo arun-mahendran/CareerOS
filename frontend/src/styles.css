@@ -166,6 +166,26 @@
 .admin-sidebar { width: 240px; }
 .admin-sidebar[data-animate="true"] { transition: width 250ms ease-in-out; }
 .admin-sidebar[data-collapsed="true"] { width: 64px; }
+.ask-ai-button {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(110deg, #22d3ee 0%, #3b82f6 34%, #8b5cf6 68%, #ec4899 100%) border-box;
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 0 9px color-mix(in oklab, #22d3ee 8%, transparent),
+    0 0 11px color-mix(in oklab, #8b5cf6 10%, transparent);
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+.ask-ai-button:hover {
+  background:
+    linear-gradient(var(--muted), var(--muted)) padding-box,
+    linear-gradient(110deg, #22d3ee 0%, #3b82f6 34%, #8b5cf6 68%, #ec4899 100%) border-box;
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 0 11px color-mix(in oklab, #22d3ee 11%, transparent),
+    0 0 13px color-mix(in oklab, #8b5cf6 14%, transparent);
+}
 .candidate-sidebar[data-animate="true"],
 .candidate-sidebar[data-animate="true"] .candidate-sidebar-link,
 .candidate-sidebar[data-animate="true"] .candidate-sidebar-logo,
