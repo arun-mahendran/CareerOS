@@ -113,7 +113,18 @@ beforeEach(() => {
         authentication_providers: ["google"],
         password_enabled: passwordEnabled,
       });
-    if (path === "/subscription/status") return Response.json({ plan: subscriptionPlan });
+    if (path === "/subscription/status")
+      return Response.json({
+        plan: subscriptionPlan,
+        subscription_status: "ACTIVE",
+        total_free_credits: 10,
+        used_free_credits: 2,
+        reserved_free_credits: 0,
+        remaining_free_credits: 8,
+        analysis_allowed: true,
+        upgrade_required: false,
+        current_period_end: null,
+      });
     if (path === "/auth/change-password" && init.method === "POST") {
       lastChangePasswordBody = JSON.parse(String(init.body)) as Record<string, string>;
       return Response.json({
@@ -480,6 +491,47 @@ it("shows compact plan badges and accurate security details for both account typ
   expect(screen.getByText("Your connected Google account is used to sign in.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Change password" })).toBeNull();
   freeView.unmount();
+}, 15000);
+
+it("shows saved theme choices and actual billing and connected account details in Settings", async () => {
+  localStorage.setItem("careeros-theme", "light");
+  subscriptionPlan = "PREMIUM";
+  const premiumView = dashboard();
+  await act(() => premiumView.router.navigate({ to: "/settings" }));
+
+  expect(await screen.findByRole("heading", { name: "Preferences" })).toBeVisible();
+  expect(screen.getByText("Customize your CareerOS experience.")).toBeVisible();
+  expect(screen.getByRole("radio", { name: /Light/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /Dark/ })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: /System default/ })).toBeInTheDocument();
+  expect(screen.getByText("CareerOS Premium")).toBeVisible();
+  expect(screen.getByText("Active")).toBeVisible();
+  expect(screen.getByText("Email and password")).toBeVisible();
+  expect(screen.getByText("Google")).toBeVisible();
+  expect(screen.queryByText("Google Calendar")).toBeNull();
+  expect(screen.getByRole("link", { name: "Manage subscription" })).toHaveAttribute(
+    "href",
+    "/premium",
+  );
+  expect(screen.getByRole("link", { name: /Manage account/ })).toHaveAttribute("href", "/profile");
+
+  fireEvent.click(screen.getByRole("radio", { name: /System default/ }));
+  expect(localStorage.getItem("careeros-theme")).toBe("system");
+  premiumView.unmount();
+  localStorage.clear();
+  client.clear();
+  auth.invalidate();
+
+  subscriptionPlan = "FREE";
+  passwordEnabled = false;
+  localStorage.setItem("careeros-theme", "light");
+  const freeView = dashboard();
+  await act(() => freeView.router.navigate({ to: "/settings" }));
+  expect(await screen.findByText("CareerOS Free")).toBeVisible();
+  expect(screen.getByText("Google")).toBeVisible();
+  expect(screen.queryByText("Email and password")).toBeNull();
+  freeView.unmount();
+  localStorage.clear();
 }, 15000);
 
 it("validates and submits the authenticated password change dialog", async () => {
