@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
-import { Bookmark, BookmarkCheck, Check, Clock, ExternalLink, Map as MapIcon, MessagesSquare, Search, Target } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, Clock, ExternalLink, Search, Target } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPagination } from "@/components/admin/ui";
 import { profileQuery } from "@/lib/user-data";
 import { findRoadmap } from "@/lib/roadmap/catalog";
 import { roadmapProgressQuery, studyLogsQuery } from "@/lib/roadmap/service";
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_authenticated/learning")({
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-medium transition hover:bg-muted disabled:opacity-50";
 const btnPrimary = "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50";
+const RESOURCE_PAGE_SIZE = 12;
 
 type Rec = { r: LibResource; why: string };
 
@@ -39,7 +41,11 @@ function Learning() {
   const [q, setQ] = useState("");
   const [tab, setTab] = useState("All");
   const [view, setView] = useState<"all" | "saved" | "completed">("all");
+  const [page, setPage] = useState(0);
   const [openUrl, setOpenUrl] = useState<string | null>(null);
+  const updateSearch = (value: string) => { setQ(value); setPage(0); };
+  const selectCategory = (value: string) => { setTab(value); setPage(0); };
+  const selectView = (value: "all" | "saved" | "completed") => { setView(value); setPage(0); };
 
   const rm = findRoadmap(profile.data?.target_role);
   const prog = useMemo(() => new Map((progQ.data ?? []).map((p) => [p.resource_url, p])), [progQ.data]);
@@ -52,7 +58,7 @@ function Learning() {
   });
   const toggleSave = (r: LibResource) => mut.mutate({ r, patch: { saved: !prog.get(r.url)?.saved } });
 
-  const { recs, recMode, nextActivity, interview } = useMemo(() => {
+  const { recs, recMode } = useMemo(() => {
     const done = (r: LibResource) => prog.get(r.url)?.status === "completed";
     const out: Rec[] = [];
     const push = (r: LibResource, why: string) => { if (!done(r) && !out.some((o) => o.r.url === r.url)) out.push({ r, why }); };
@@ -75,17 +81,8 @@ function Learning() {
         mode = "role";
       }
     }
-    const doneIds = new Set((roadmapQ.data ?? []).filter((p) => p.status === "completed" || p.status === "skipped").map((p) => p.step_id));
-    const ids = rm?.phases.flatMap((p) => p.activities) ?? [];
-    const nextId = ids.find((id) => !doneIds.has(id) && LIBRARY.some((r) => r.activities.some((a) => a.id === id)));
-    const nextRes = nextId ? LIBRARY.find((r) => r.activities.some((a) => a.id === nextId)) : undefined;
-    const iv = LIBRARY.filter((r) => r.category === "Interview Preparation" || r.skills.includes("Data Structures")).slice(0, 2);
-    return { recs: out.slice(0, 4), recMode: mode, nextActivity: nextRes ? { r: nextRes, title: nextRes.activities.find((a) => a.id === nextId)!.title } : null, interview: iv };
-  }, [rm, skillsQ.data, roadmapQ.data, prog]);
-
-  if (profile.isLoading || progQ.isLoading) {
-    return <div className="space-y-6"><Skeleton className="h-24 w-2/3" /><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div><Skeleton className="h-64" /></div>;
-  }
+    return { recs: out.slice(0, 4), recMode: mode };
+  }, [rm, skillsQ.data, prog]);
 
   const rows = progQ.data ?? [];
   const saved = rows.filter((r) => r.saved).length;
@@ -101,6 +98,15 @@ function Learning() {
     (tab === "All" || r.category === tab) &&
     (view === "all" || (view === "saved" ? prog.get(r.url)?.saved : prog.get(r.url)?.status === "completed")) &&
     (!term || [r.title, r.provider, r.description, r.type, r.category, ...r.skills, ...r.activities.flatMap((a) => [a.title, ...a.concepts])].join(" ").toLowerCase().includes(term)));
+  const pageCount = Math.max(1, Math.ceil(list.length / RESOURCE_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageResources = list.slice(currentPage * RESOURCE_PAGE_SIZE, (currentPage + 1) * RESOURCE_PAGE_SIZE);
+  useEffect(() => { if (page !== currentPage) setPage(currentPage); }, [page, currentPage]);
+
+  if (profile.isLoading || progQ.isLoading) {
+    return <div className="space-y-6"><Skeleton className="h-24 w-2/3" /><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div><Skeleton className="h-64" /></div>;
+  }
+
   const open = LIBRARY.find((r) => r.url === openUrl) ?? null;
 
   return (
@@ -112,7 +118,7 @@ function Learning() {
         {rm && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs"><Target className="size-3 text-primary" /> Your learning path: <span className="font-medium">{rm.role}</span></p>}
         <label className="relative mt-5 block max-w-xl">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tutorials, documentation, courses, skills..." className="h-10 w-full rounded-xl border bg-card pr-3 pl-9 text-sm shadow-soft outline-none focus:border-primary/40" />
+          <input value={q} onChange={(e) => updateSearch(e.target.value)} placeholder="Search tutorials, documentation, courses, skills..." className="h-10 w-full rounded-xl border bg-card pr-3 pl-9 text-sm shadow-soft outline-none focus:border-primary/40" />
         </label>
       </div>
 
@@ -126,7 +132,7 @@ function Learning() {
       {/* Recommendations */}
       {!term && (
         <section className="mb-8">
-          <h2 className="text-lg font-semibold">Recommended for your skill gaps</h2>
+          <h2 className="text-xl font-bold">Recommended for your skill gaps</h2>
           <p className="text-sm text-muted-foreground">
             {recMode === "gaps" ? "Resources selected to help you improve the skills that matter for your target role."
               : recMode === "role" ? "No open gaps found in your rated skills — these help you go deeper in your target role."
@@ -150,44 +156,36 @@ function Learning() {
             </div>
           )}
 
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
-            <MiniCard icon={<MapIcon className="size-4" />} title="Continue your roadmap"
-              body={nextActivity ? <>Next: <span className="font-medium">{nextActivity.title}</span> — <button className="text-primary hover:underline" onClick={() => setOpenUrl(nextActivity.r.url)}>{nextActivity.r.title}</button></> : "Your roadmap has no pending activities with resources."}
-              link={<Link to="/roadmap" className="text-xs font-medium text-primary hover:underline">Open roadmap →</Link>} />
-            <MiniCard icon={<Target className="size-4" />} title="Close your skill gaps"
-              body={recMode === "gaps" ? `${recs.length} resource${recs.length > 1 ? "s" : ""} above target your highest-priority gaps.` : "See which skills matter most for your role."}
-              link={<Link to="/skills" className="text-xs font-medium text-primary hover:underline">View skill gaps →</Link>} />
-            <MiniCard icon={<MessagesSquare className="size-4" />} title="Prepare for interviews"
-              body={interview.length ? <>Practise with {interview.map((r, i) => <span key={r.url}>{i ? " and " : ""}<button className="text-primary hover:underline" onClick={() => setOpenUrl(r.url)}>{r.provider}</button></span>)}.</> : "Practise common questions for your role."}
-              link={<Link to="/interviews" className="text-xs font-medium text-primary hover:underline">Interview prep →</Link>} />
-          </div>
         </section>
       )}
 
       {/* Library */}
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <h2 className="text-lg font-semibold">Explore learning resources</h2>
+          <h2 className="text-xl font-bold">Explore learning resources</h2>
           <div className="flex rounded-lg border bg-card p-0.5 text-xs">
             {(["all", "saved", "completed"] as const).map((v) => (
-              <button key={v} onClick={() => setView(v)} className={cn("rounded-md px-2.5 py-1 capitalize", view === v ? "bg-muted font-medium" : "text-muted-foreground")}>{v === "all" ? "All" : v}</button>
+              <button key={v} onClick={() => selectView(v)} className={cn("rounded-md px-2.5 py-1 capitalize", view === v ? "bg-muted font-medium" : "text-muted-foreground")}>{v === "all" ? "All" : v}</button>
             ))}
           </div>
         </div>
         <div className="mb-4 flex flex-wrap gap-1.5">
           {["All", ...LIBRARY_TABS].map((c) => (
-            <button key={c} onClick={() => setTab(c)} className={cn("rounded-lg px-3 py-1.5 text-sm transition-colors", tab === c ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-muted")}>{c === "All" ? "All resources" : c}</button>
+            <button key={c} onClick={() => selectCategory(c)} className={cn("rounded-lg px-3 py-1.5 text-sm transition-colors", tab === c ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-muted")}>{c === "All" ? "All resources" : c}</button>
           ))}
         </div>
         {list.length ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {list.map((r) => <ResourceCard key={r.url} r={r} p={prog.get(r.url)} busy={mut.isPending} onOpen={() => setOpenUrl(r.url)} onSave={() => toggleSave(r)} />)}
+            {pageResources.map((r) => <ResourceCard key={r.url} r={r} p={prog.get(r.url)} busy={mut.isPending} onOpen={() => setOpenUrl(r.url)} onSave={() => toggleSave(r)} />)}
           </div>
         ) : (
           <div className="rounded-2xl border bg-card p-8 text-center text-sm text-muted-foreground shadow-soft">
             {view === "saved" ? "You haven't saved any resources yet." : view === "completed" ? "No completed resources yet." : `No resources match “${q}”.`}
           </div>
         )}
+        <div className="mt-5">
+          <AdminPagination total={list.length} page={currentPage} pageSize={RESOURCE_PAGE_SIZE} itemLabel="resources" onPageChange={setPage} hideNavigationWhenSinglePage />
+        </div>
         <p className="mt-4 text-xs text-muted-foreground">All resources open on external sites. Pricing isn't tracked here — check the provider before signing up.</p>
       </section>
 
@@ -204,16 +202,6 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 font-display text-xl font-bold tabular-nums">{value}</p>
       <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
-function MiniCard({ icon, title, body, link }: { icon: React.ReactNode; title: string; body: React.ReactNode; link: React.ReactNode }) {
-  return (
-    <div className="flex flex-col rounded-xl border bg-card p-4">
-      <p className="flex items-center gap-2 text-sm font-semibold"><span className="text-primary">{icon}</span>{title}</p>
-      <p className="mt-1.5 text-xs text-muted-foreground">{body}</p>
-      <div className="mt-auto pt-2">{link}</div>
     </div>
   );
 }
