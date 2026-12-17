@@ -30,7 +30,7 @@ export function LiveJobDetail({ id }: { id: string }) {
             <h1 className="text-2xl font-bold md:text-3xl">{job.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{[job.company, ...facts].join(" · ")}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Source: {job.source.name} · {job.posted_at_known ? `posted ${new Date(job.posted_at).toLocaleDateString()}` : `found ${new Date(job.first_seen_at ?? job.posted_at).toLocaleDateString()}`}
+              Source: {job.source.name} · {job.posted_at_known ? `posted ${new Date(job.posted_at).toLocaleDateString()}` : "Posting date unavailable"}
             </p>
           </div>
         </div>

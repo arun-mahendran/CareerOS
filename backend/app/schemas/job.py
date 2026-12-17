@@ -44,7 +44,7 @@ class JobOut(BaseModel):
     employment_type: str | None = None
     department: str | None = None
     first_seen_at: datetime | None = None
-    posted_at_known: bool = True
+    posted_at_known: bool = False
     is_new: bool = False
 
 

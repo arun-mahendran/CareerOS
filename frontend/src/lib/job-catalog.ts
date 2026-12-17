@@ -9,7 +9,6 @@ export function toCatalogJob(j: LiveJob): Job {
   const mode = j.work_mode === "Remote" || j.work_mode === "Hybrid" || j.work_mode === "On-site" ? j.work_mode : "Not specified";
   const intern = j.employment_type?.toLowerCase() === "internship" || j.level.toLowerCase().includes("intern");
   const associate = j.level.toLowerCase().includes("associate");
-  const seen = j.first_seen_at ?? j.posted_at;
   return {
     id: j.id,
     title: j.title,
@@ -19,7 +18,7 @@ export function toCatalogJob(j: LiveJob): Job {
     level: intern ? "Intern" : associate ? "Associate" : j.level.toLowerCase().includes("entry") ? "Entry" : "Not specified",
     employmentType: j.employment_type,
     salary: j.salary ?? "Not specified",
-    posted: new Date(j.posted_at_known ? j.posted_at : seen).toLocaleDateString(),
+    posted: j.posted_at_known ? new Date(j.posted_at).toLocaleDateString() : "Posting date unavailable",
     match: null,
     skills: j.skills.map((s) => s.name),
     skillRequirements: j.skills.map((s) => ({

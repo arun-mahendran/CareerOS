@@ -9,13 +9,14 @@ from app.services import job_service
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
 Sort = Literal["newest", "oldest", "title", "discovered"]
+DatePosted = Literal["24h", "3d", "7d", "30d"]
 
 
 @router.get("", response_model=JobPage)
 def list_jobs(user: CurrentUser, db: DB, q: str | None = None, mode: str | None = None, level: str | None = None,
               location: str | None = None, company_id: str | None = None, sort: Sort = "newest",
               employment_type: str | None = None, skill: str | None = None, remote: bool | None = None,
-              new_only: bool = False,
+              new_only: bool = False, posted_within: DatePosted | None = None,
               page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
     """Listings from official employer sources. Legacy demo rows are always excluded."""
     if q and q.strip():
@@ -23,7 +24,7 @@ def list_jobs(user: CurrentUser, db: DB, q: str | None = None, mode: str | None 
         db.add(ActivityEvent(user_id=user.id, kind="JOB_SEARCHED", ref_id=q.strip()[:120]))
         db.commit()
     return job_service.list_jobs(db, user.id, q, mode, level, location, company_id, sort, page, page_size,
-                                 employment_type, skill, remote, new_only)
+                                 employment_type, skill, remote, new_only, posted_within)
 
 
 opportunities = APIRouter(prefix="/opportunities", tags=["Jobs"])

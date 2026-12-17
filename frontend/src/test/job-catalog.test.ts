@@ -33,6 +33,11 @@ describe("live job catalog", () => {
     expect(job.employmentType).toBe("Full-time");
   });
 
+  it("does not present a fallback discovery timestamp as a publication date", () => {
+    const job = toCatalogJob({ ...liveJob, posted_at_known: false });
+    expect(job.posted).toBe("Posting date unavailable");
+  });
+
   it("keeps structured required and preferred levels from the selected job", () => {
     const job = toCatalogJob({ ...liveJob, skills: [
       { name: "React.js", required_level: 80, importance: "REQUIRED" },

@@ -59,7 +59,9 @@ class Job(Base, TimestampMixin):
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     employment_type: Mapped[str | None] = mapped_column(String(60))
     department: Mapped[str | None] = mapped_column(String(160))
-    posted_at_known: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # ORM-created rows default to unknown; sync marks true only for provider-confirmed dates.
+    # Preserve the existing database server default until a schema migration is separately approved.
+    posted_at_known: Mapped[bool] = mapped_column(Boolean, default=False, server_default="true")
     first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

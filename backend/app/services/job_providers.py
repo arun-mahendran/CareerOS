@@ -16,6 +16,7 @@ import httpx
 TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 USER_AGENT = "CareerOS-JobSync/1.0 (+public job board API client)"
+VERIFIED_PUBLICATION_PROVIDERS = frozenset(("greenhouse", "ashby"))
 
 
 class ProviderError(Exception):
@@ -169,7 +170,6 @@ class Lever(Provider):
                 if isinstance(lst, dict):
                     parts.append(f"{lst.get('text', '')}\n{_strip_html(lst.get('content'))}")
             parts.append(j.get("additionalPlain") or "")
-            created = j.get("createdAt")
             sal = j.get("salaryRange") or {}
             salary = None
             if isinstance(sal, dict) and sal.get("min") is not None and sal.get("max") is not None:
@@ -179,7 +179,9 @@ class Lever(Provider):
                 official_url=j["hostedUrl"], apply_url=j.get("applyUrl") or j["hostedUrl"],
                 location=_clean(cat.get("location")), department=_clean(cat.get("team")) or _clean(cat.get("department")),
                 employment_type=_clean(cat.get("commitment")), work_mode=_mode(j.get("workplaceType")), salary=salary,
-                published_at=datetime.fromtimestamp(created / 1000, tz=timezone.utc) if isinstance(created, (int, float)) else None,
+                # The public Postings API's createdAt is not a verified publication
+                # or republication timestamp. Keep Lever publication time unknown.
+                published_at=None,
             ))
         return out
 

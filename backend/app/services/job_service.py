@@ -6,11 +6,14 @@ from datetime import timedelta
 
 from app.core.config import get_settings
 from app.models import Company, Experience, Job, JobSkill, JobSource, SavedJob, Skill
+from app.services.job_providers import VERIFIED_PUBLICATION_PROVIDERS
 from app.services.skill_service import classify, user_levels
 from app.utils import utcnow
 
 SORTS = {"newest": Job.posted_at.desc(), "oldest": Job.posted_at.asc(), "title": Job.title.asc(),
          "discovered": Job.first_seen_at.desc()}
+POSTED_WITHIN = {"24h": timedelta(hours=24), "3d": timedelta(days=3),
+                 "7d": timedelta(days=7), "30d": timedelta(days=30)}
 
 
 def _aware(d):
@@ -25,6 +28,7 @@ def is_new(job: Job) -> bool:
 
 
 def job_out(job: Job, saved: bool = False) -> dict:
+    verified_posting_date = bool(job.posted_at_known and job.source.provider in VERIFIED_PUBLICATION_PROVIDERS)
     return {
         "id": job.id, "slug": job.slug, "title": job.title, "company_id": job.company_id,
         "company": job.company.name, "location": job.location, "work_mode": job.work_mode, "level": job.level,
@@ -36,7 +40,7 @@ def job_out(job: Job, saved: bool = False) -> dict:
         "posted_at": job.posted_at, "updated_at": job.source_updated_at,
         "freshness_days": max(0, (utcnow() - _aware(job.posted_at)).days),
         "employment_type": job.employment_type, "department": job.department, "first_seen_at": job.first_seen_at,
-        "posted_at_known": job.posted_at_known, "is_new": is_new(job),
+        "posted_at_known": verified_posting_date, "is_new": is_new(job),
         "source": {"key": job.source.key, "name": job.source.name, "kind": job.source.kind, "is_demo": job.source.is_demo},
         "official_url": job.official_url, "apply_url": job.apply_url, "status": job.status, "saved": saved,
     }
@@ -70,8 +74,19 @@ def page_meta(db: Session) -> dict:
 def list_jobs(db: Session, user_id: str, q: str | None, mode: str | None, level: str | None,
               location: str | None, company_id: str | None, sort: str, page: int, page_size: int,
               employment_type: str | None = None, skill: str | None = None, remote: bool | None = None,
-              new_only: bool = False) -> dict:
+              new_only: bool = False, posted_within: str | None = None) -> dict:
     stmt = _base()
+    if posted_within:
+        now = utcnow()
+        duration = POSTED_WITHIN.get(posted_within)
+        if duration is None:
+            raise ValueError(f"Unsupported posted_within range: {posted_within}")
+        stmt = stmt.where(
+            Job.posted_at_known.is_(True),
+            JobSource.provider.in_(VERIFIED_PUBLICATION_PROVIDERS),
+            Job.posted_at >= now - duration,
+            Job.posted_at <= now,
+        )
     if employment_type:
         stmt = stmt.where(Job.employment_type.ilike(f"%{employment_type}%"))
     if remote:

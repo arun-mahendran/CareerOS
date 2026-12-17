@@ -7,7 +7,7 @@ import os
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_SECRET_KEY"] = "job-sync-tests-only-not-a-production-secret"
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -21,7 +21,7 @@ from app.core.database import Base, get_db
 from app.core.security import get_current_user
 from app.models import Company, FollowedCompany, Job, JobSource, Notification, User
 from app.routers.jobs import router as jobs_router
-from app.services import job_providers, job_sources
+from app.services import job_providers, job_service, job_sources
 from app.services.job_providers import NormalizedJob, ProviderError
 from app.utils import utcnow
 
@@ -88,6 +88,7 @@ def test_greenhouse_parses_and_skips_invalid():
     j = jobs[0]
     assert j.title == "Backend Engineer" and j.description == "Build APIs" and j.department == "Engineering"
     assert j.work_mode == "Remote" and j.published_at is not None and j.apply_url.endswith("/101")
+    assert j.published_at == datetime(2026, 10, 1, 14, 0, tzinfo=timezone.utc)
     assert jobs[1].work_mode is None and jobs[1].published_at is None  # nothing invented
 
 
@@ -95,7 +96,9 @@ def test_lever_and_ashby_parse():
     lv = job_providers.Lever().parse(LEVER, "acme")[0]
     assert (lv.employment_type, lv.work_mode, lv.department) == ("Full-time", "Hybrid", "Data")
     assert lv.apply_url.endswith("/apply")
+    assert lv.published_at is None  # Lever createdAt is not a verified publication timestamp
     ab = job_providers.Ashby().parse(ASHBY, "acme")
+    assert ab[0].published_at == datetime(2026, 10, 3, tzinfo=timezone.utc)
     assert len(ab) == 1 and ab[0].salary == "$100K – $120K" and ab[0].employment_type == "Full-time"
 
 
@@ -214,6 +217,76 @@ def test_api_filters_sort_pagination_and_demo_hidden(ctx, monkeypatch):
     p2 = c.get("/jobs", params={"page": 2, "page_size": 1}).json()
     assert p2["total"] == 2 and [i["title"] for i in p2["items"]] == ["Backend Engineer"]
     assert c.get("/jobs", params={"include_demo": True}).json()["total"] == 2  # legacy demo rows can never be requested
+
+
+def test_date_posted_ranges_require_verified_dates_and_filter_before_pagination(ctx, monkeypatch):
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(job_service, "utcnow", lambda: now)
+    ashby = JobSource(key="ashby-acme", name="Acme Ashby", kind="ATS", provider="ashby",
+                      company_id=ctx.co.id, enabled=True, status="OK")
+    lever = JobSource(key="lever-acme", name="Acme Lever", kind="ATS", provider="lever",
+                      company_id=ctx.co.id, enabled=True, status="OK")
+    ctx.db.add_all([ashby, lever])
+    ctx.db.flush()
+    entries = [
+        ("h23", "Verified 23 hours", ctx.src, now - timedelta(hours=23, minutes=59), True, "Pune", "Full-time"),
+        ("h24", "Verified 24 hours", ashby, now - timedelta(hours=24), True, "Pune", "Full-time"),
+        ("h24plus", "Verified 24 hours plus", ctx.src, now - timedelta(hours=24, seconds=1), True, "Pune", "Full-time"),
+        ("d3", "Verified 3 days", ctx.src, now - timedelta(days=3), True, "Pune", "Full-time"),
+        ("d7", "Verified 7 days", ashby, now - timedelta(days=7), True, "Pune", "Full-time"),
+        ("d30", "Verified 30 days", ctx.src, now - timedelta(days=30), True, "Pune", "Full-time"),
+        ("d30plus", "Verified 30 days plus", ctx.src, now - timedelta(days=30, seconds=1), True, "Pune", "Full-time"),
+        ("missing", "Missing publication date", ctx.src, now - timedelta(hours=1), False, "Pune", "Full-time"),
+        # Simulates a historical Lever row previously marked known from createdAt.
+        ("lever", "Lever createdAt only", lever, now - timedelta(hours=1), True, "Pune", "Full-time"),
+        ("future", "Future timestamp", ctx.src, now + timedelta(seconds=1), True, "Pune", "Full-time"),
+        ("other", "Other location", ctx.src, now - timedelta(days=40), True, "Delhi", "Contract"),
+    ]
+    for external_id, title, source, posted_at, known, location, employment_type in entries:
+        ctx.db.add(Job(
+            slug=f"date-{external_id}", company_id=ctx.co.id, source_id=source.id,
+            external_id=external_id, title=title, location=location, work_mode="Remote",
+            level="Not specified", min_experience_years=0, description="Role",
+            official_url=f"https://example.test/{external_id}", apply_url=f"https://example.test/{external_id}/apply",
+            status="ACTIVE", posted_at=posted_at, posted_at_known=known,
+            employment_type=employment_type, first_seen_at=now - timedelta(days=40),
+        ))
+    ctx.db.commit()
+
+    app = FastAPI()
+    app.include_router(jobs_router)
+    app.dependency_overrides[get_db] = lambda: ctx.db
+    app.dependency_overrides[get_current_user] = lambda: ctx.users[0]
+    c = TestClient(app)
+
+    def titles(range_value):
+        return [item["title"] for item in c.get("/jobs", params={"posted_within": range_value}).json()["items"]]
+
+    assert titles("24h") == ["Verified 23 hours", "Verified 24 hours"]
+    assert titles("3d") == ["Verified 23 hours", "Verified 24 hours", "Verified 24 hours plus", "Verified 3 days"]
+    assert titles("7d") == ["Verified 23 hours", "Verified 24 hours", "Verified 24 hours plus", "Verified 3 days", "Verified 7 days"]
+    assert titles("30d") == ["Verified 23 hours", "Verified 24 hours", "Verified 24 hours plus", "Verified 3 days", "Verified 7 days", "Verified 30 days"]
+    assert c.get("/jobs").json()["total"] == len(entries)  # Any time retains Lever and undated listings.
+
+    combined = c.get("/jobs", params={"posted_within": "7d", "location": "pune", "mode": "Remote",
+                                      "employment_type": "full-time",
+                                      "q": "verified", "page": 2, "page_size": 2}).json()
+    assert combined["total"] == 5
+    assert combined["page"] == 2 and [item["title"] for item in combined["items"]] == ["Verified 24 hours plus", "Verified 3 days"]
+
+    lever_output = next(item for item in c.get("/jobs", params={"q": "Lever createdAt"}).json()["items"])
+    assert lever_output["posted_at_known"] is False
+    assert c.get("/jobs", params={"posted_within": "90d"}).status_code == 422
+
+
+def test_sync_marks_lever_publication_date_unknown(ctx):
+    ctx.src.provider = "lever"
+    timestamp = utcnow()
+    result = job_sources.apply_listings(ctx.db, ctx.src, [nj("lever-created", published_at=timestamp)])
+    job = ctx.db.scalar(select(Job).where(Job.external_id == "lever-created"))
+    assert result.new == 1
+    assert job is not None and job.posted_at_known is False
+    assert job.posted_at != timestamp  # Unverified provider timestamps are not stored as publication dates.
 
 
 @pytest.mark.skipif(os.environ.get("LIVE_BOARD_TESTS") != "1", reason="set LIVE_BOARD_TESTS=1 for real API calls")

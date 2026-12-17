@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Company, FollowedCompany, Job, JobSkill, JobSource, Notification
-from app.services.job_providers import PROVIDERS, NormalizedJob, ProviderError
+from app.services.job_providers import PROVIDERS, VERIFIED_PUBLICATION_PROVIDERS, NormalizedJob, ProviderError
 from app.services.skill_service import get_or_create_skill
 from app.utils import utcnow
 
@@ -121,8 +121,9 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
             job.official_url = n.official_url[:400]
             job.apply_url = n.apply_url[:400]
             job.content_hash = h
-        job.posted_at = n.published_at or job.posted_at or job.first_seen_at or now
-        job.posted_at_known = n.published_at is not None
+        verified_published_at = n.published_at if source.provider in VERIFIED_PUBLICATION_PROVIDERS else None
+        job.posted_at = verified_published_at or job.posted_at or job.first_seen_at or now
+        job.posted_at_known = verified_published_at is not None
         job.source_updated_at = n.source_updated_at
         job.last_seen_at = now
         job.missing_since = None

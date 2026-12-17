@@ -13,6 +13,13 @@ import { cn } from "@/lib/utils";
 
 const MODES = ["All", "Remote", "Hybrid", "On-site"] as const;
 const TYPES = ["All types", "Full-time", "Part-time", "Contract", "Internship"] as const;
+const POSTED_RANGES = [
+  { label: "Any time", value: "" },
+  { label: "Past 24 hours", value: "24h" },
+  { label: "Past 3 days", value: "3d" },
+  { label: "Past 7 days", value: "7d" },
+  { label: "Past 30 days", value: "30d" },
+] as const;
 const PAGE_SIZE = 20;
 
 function useDebounced<T>(v: T, ms = 350) {
@@ -28,18 +35,18 @@ function useDebounced<T>(v: T, ms = 350) {
 export function LiveOpportunities() {
   const [q, setQ] = useState("");
   const [location, setLocation] = useState("");
-  const [skill, setSkill] = useState("");
   const [mode, setMode] = useState<(typeof MODES)[number]>("All");
   const [type, setType] = useState<(typeof TYPES)[number]>("All types");
+  const [postedWithin, setPostedWithin] = useState<(typeof POSTED_RANGES)[number]["value"]>("");
   const [page, setPage] = useState(1);
-  const dq = useDebounced(q), dl = useDebounced(location), ds = useDebounced(skill);
-  useEffect(() => setPage(1), [dq, dl, ds, mode, type]);
+  const dq = useDebounced(q), dl = useDebounced(location);
+  useEffect(() => setPage(1), [dq, dl, mode, type, postedWithin]);
   const { save, remove, statusOf } = useSavedJobs();
 
   const filters: JobFilters = {
-    q: dq || undefined, location: dl || undefined, skill: ds || undefined,
+    q: dq || undefined, location: dl || undefined,
     mode: mode === "All" ? undefined : mode, employment_type: type === "All types" ? undefined : type,
-    sort: "newest", page, page_size: PAGE_SIZE,
+    posted_within: postedWithin || undefined, sort: "newest", page, page_size: PAGE_SIZE,
   };
   const res = useQuery({
     queryKey: ["opportunities", filters],
@@ -82,10 +89,13 @@ export function LiveOpportunities() {
       </div>
       <div className="mb-6 flex flex-wrap gap-3">
         <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" aria-label="Location" className="rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none" />
-        <input value={skill} onChange={(e) => setSkill(e.target.value)} placeholder="Skill" aria-label="Skill" className="rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none" />
+        <select value={postedWithin} onChange={(e) => setPostedWithin(e.target.value as (typeof POSTED_RANGES)[number]["value"])} aria-label="Date posted" className="rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none">
+          {POSTED_RANGES.map(({ label, value }) => <option key={value} value={value}>{label}</option>)}
+        </select>
         <select value={type} onChange={(e) => setType(e.target.value as (typeof TYPES)[number])} aria-label="Employment type" className="rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none">
           {TYPES.map((t) => <option key={t}>{t}</option>)}
         </select>
+        {postedWithin && <p className="basis-full text-xs text-muted-foreground">Jobs without a verified posting date are excluded.</p>}
       </div>
 
       {res.isPending ? (
@@ -111,7 +121,7 @@ export function LiveOpportunities() {
                     {[j.company, j.location, j.work_mode !== "Not specified" ? j.work_mode : null, j.employment_type, j.salary].filter(Boolean).join(" · ")}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {j.posted_at_known ? `Posted ${new Date(j.posted_at).toLocaleDateString()}` : `Found ${new Date(j.first_seen_at ?? j.posted_at).toLocaleDateString()}`} · via {j.source.name}
+                    {j.posted_at_known ? `Posted ${new Date(j.posted_at).toLocaleDateString()}` : "Posting date unavailable"} · via {j.source.name}
                   </p>
                 </Link>
                 <a href={j.apply_url} target="_blank" rel="noreferrer" aria-label={`Apply to ${j.title} on the official portal`} className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground">

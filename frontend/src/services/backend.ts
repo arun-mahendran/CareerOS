@@ -536,7 +536,7 @@ export type LiveJobPage = {
 export type JobFilters = {
   [K in "q" | "mode" | "location" | "company_id" | "employment_type" | "skill" | "sort"]?:
     string | undefined;
-} & { page?: number; page_size?: number };
+} & { page?: number; page_size?: number; posted_within?: "24h" | "3d" | "7d" | "30d" | undefined };
 
 export type JobSourceRecord = {
   id: string;
