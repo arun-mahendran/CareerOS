@@ -233,9 +233,9 @@ function ProfileContent() {
               <UserRound className="size-4 text-primary" /> Personal information
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col gap-4">
+          <CardContent className="flex flex-1 flex-col gap-6">
             <div className="flex items-center gap-4">
-              <Avatar className="size-14 border border-border">
+              <Avatar className="size-16 border border-border">
                 {profile?.avatar_url && (
                   <AvatarImage src={profile.avatar_url} alt={name || "Profile"} />
                 )}
@@ -249,7 +249,7 @@ function ProfileContent() {
               </div>
             </div>
 
-            <div className="grid gap-4">
+            <div className="grid gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="full-name">Full name</Label>
                 <Input
