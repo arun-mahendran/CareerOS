@@ -1,13 +1,17 @@
 import secrets
 import time
 import logging
+import hashlib
 from collections import defaultdict, deque
 from urllib.parse import urlencode
+from datetime import timedelta
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field
+from jose import jwt, jwk
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
@@ -15,6 +19,8 @@ from app.routers import DB, CurrentUser
 from app.schemas.auth import LoginIn, Password, RefreshIn, RegisterIn, TokenOut
 from app.services import auth_service
 from app.services.maintenance_service import MaintenanceModeHTTPException
+from app.models import ConnectedAccount, OAuthLoginCode
+from app.utils import utcnow
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 log = logging.getLogger("careeros.auth")
@@ -51,6 +57,17 @@ class CodeIn(BaseModel):
     code: str = Field(min_length=20, max_length=200)
 
 
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: Password
+
+
+class DeleteAccountIn(BaseModel):
+    confirmation: str = Field(min_length=1, max_length=16)
+    current_password: str | None = Field(default=None, max_length=256)
+    google_reauth_code: str | None = Field(default=None, min_length=20, max_length=200)
+
+
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def register(body: RegisterIn, db: DB, request: Request):
     _limit(request, "register", 5)
@@ -71,6 +88,54 @@ def refresh(body: RefreshIn, db: DB):
 @router.get("/me")
 def me(user: CurrentUser):
     return auth_service.user_out(user)
+
+
+@router.post("/change-password", response_model=TokenOut)
+def change_password(body: ChangePasswordIn, user: CurrentUser, db: DB, request: Request):
+    _limit(request, "change-password", 5)
+    return auth_service.change_password(db, user, body.current_password, body.new_password)
+
+
+@router.post("/delete-account", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(body: DeleteAccountIn, user: CurrentUser, db: DB, request: Request):
+    _limit(request, "delete-account", 5)
+    auth_service.delete_account(
+        db,
+        user,
+        confirmation=body.confirmation,
+        current_password=body.current_password,
+        google_reauth_code=body.google_reauth_code,
+    )
+
+
+@router.post("/google/reauth/start")
+def google_reauth_start(user: CurrentUser, db: DB, request: Request):
+    _limit(request, "google-reauth", 5)
+    settings = get_settings()
+    if not settings.google_enabled:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Google reauthentication is not configured")
+    if not any(account.provider == "google" for account in user.connected_accounts):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "No Google account is connected")
+    state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    db.add(OAuthLoginCode(
+        code_hash=hashlib.sha256(state.encode()).hexdigest(),
+        user_id=user.id,
+        expires_at=utcnow() + timedelta(minutes=5),
+        purpose="google_reauth_state",
+        nonce=nonce,
+    ))
+    db.commit()
+    url = GOOGLE_AUTH + "?" + urlencode({
+        "client_id": settings.GOOGLE_CLIENT_ID,
+        "redirect_uri": settings.GOOGLE_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": nonce,
+        "max_age": "0",
+        "prompt": "login select_account",
+    })
+    return {"authorization_url": url}
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -119,6 +184,69 @@ def google_callback(request: Request, db: DB, code: str | None = None, state: st
         return r
 
     expected = request.cookies.get(STATE_COOKIE)
+    reauth_state = db.get(OAuthLoginCode, hashlib.sha256((state or "").encode()).hexdigest()) if state else None
+    if reauth_state and reauth_state.purpose == "google_reauth_state":
+        def fail_reauth(reason: str):
+            return RedirectResponse(f"{s.FRONTEND_URL.rstrip('/')}/profile?googleReauthError={reason}")
+
+        if error or not code or reauth_state.used_at or auth_service.is_expired(reauth_state.expires_at):
+            return fail_reauth("cancelled")
+        try:
+            with httpx.Client(timeout=15) as client:
+                token_response = client.post(GOOGLE_TOKEN, data={
+                    "code": code,
+                    "client_id": s.GOOGLE_CLIENT_ID,
+                    "client_secret": s.GOOGLE_CLIENT_SECRET,
+                    "redirect_uri": s.GOOGLE_REDIRECT_URI,
+                    "grant_type": "authorization_code",
+                })
+                token_response.raise_for_status()
+                token_data = token_response.json()
+                id_token = token_data.get("id_token")
+                if not id_token:
+                    return fail_reauth("verification")
+                header = jwt.get_unverified_header(id_token)
+                keys_response = client.get("https://www.googleapis.com/oauth2/v3/certs")
+                keys_response.raise_for_status()
+                key = next(k for k in keys_response.json()["keys"] if k.get("kid") == header.get("kid"))
+                verified = jwt.decode(
+                    id_token,
+                    jwk.construct(key),
+                    algorithms=["RS256"],
+                    audience=s.GOOGLE_CLIENT_ID,
+                    options={"require_exp": True, "require_sub": True},
+                )
+                if verified.get("iss") not in {"https://accounts.google.com", "accounts.google.com"}:
+                    return fail_reauth("verification")
+        except Exception:
+            return fail_reauth("verification")
+
+        auth_time = verified.get("auth_time")
+        if (
+            not isinstance(auth_time, int)
+            or auth_time > int(utcnow().timestamp())
+            or int(utcnow().timestamp()) - auth_time > 300
+            or verified.get("nonce") != reauth_state.nonce
+        ):
+            return fail_reauth("recent_sign_in_required")
+        linked = db.scalar(select(ConnectedAccount).where(
+            ConnectedAccount.user_id == reauth_state.user_id,
+            ConnectedAccount.provider == "google",
+            ConnectedAccount.external_id == verified["sub"],
+        ))
+        if not linked:
+            return fail_reauth("wrong_account")
+        reauth_state.used_at = utcnow()
+        proof = secrets.token_urlsafe(32)
+        db.add(OAuthLoginCode(
+            code_hash=hashlib.sha256(proof.encode()).hexdigest(),
+            user_id=reauth_state.user_id,
+            expires_at=utcnow() + timedelta(minutes=5),
+            purpose="google_reauth_proof",
+        ))
+        db.commit()
+        return RedirectResponse(f"{s.FRONTEND_URL.rstrip('/')}/profile?googleReauthCode={proof}")
+
     if error or not code:
         return fail("google_cancelled")
     if not state or not expected or not secrets.compare_digest(state, expected):

@@ -18,7 +18,7 @@ log = logging.getLogger("careeros")
 class OAuthAccessLogFilter(logging.Filter):
     """Redact credentials that Uvicorn would otherwise include in request URLs."""
 
-    _sensitive = re.compile(r"([?&](?:code|state|access_token|refresh_token)=)[^&\s]+", re.IGNORECASE)
+    _sensitive = re.compile(r"([?&](?:code|state|access_token|refresh_token|googleReauthCode)=)[^&\s]+", re.IGNORECASE)
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):

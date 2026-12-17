@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 node_modules/
 dist/
+# Local database backups can contain personal data and must stay untracked.
+local-backups/

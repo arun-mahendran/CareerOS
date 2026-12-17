@@ -167,7 +167,7 @@ const put = <T>(p: string, body?: unknown) => request<T>(p, { method: "PUT", bod
 const del = <T = void>(p: string) => request<T>(p, { method: "DELETE", maintenanceAction: "save" });
 
 export type Role = "CANDIDATE" | "ADMIN";
-export type ApiUser = { id: string; email: string; role: Role; full_name: string | null; avatar_url: string | null; target_role: string | null; onboarded: boolean };
+export type ApiUser = { id: string; email: string; role: Role; full_name: string | null; avatar_url: string | null; target_role: string | null; onboarded: boolean; created_at?: string | null; authentication_providers?: string[]; password_enabled?: boolean };
 export type AuthResponse = { access_token: string; refresh_token: string; expires_in: number; user: ApiUser };
 export type AppStatus = "SAVED" | "APPLIED" | "ASSESSMENT" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN";
 
@@ -177,6 +177,9 @@ export const api = {
     login: (b: { email: string; password: string }) => request<AuthResponse>("/auth/login", { method: "POST", body: b, auth: false }),
     me: () => get<ApiUser>("/auth/me"),
     logout: () => post<void>("/auth/logout"),
+    changePassword: (body: { current_password: string; new_password: string }) => post<AuthResponse>("/auth/change-password", body),
+    deleteAccount: (body: { confirmation: "DELETE"; current_password?: string; google_reauth_code?: string }) => post<void>("/auth/delete-account", body),
+    beginGoogleReauth: () => post<{ authorization_url: string }>("/auth/google/reauth/start"),
   },
   profile: {
     get: () => get("/profile"),

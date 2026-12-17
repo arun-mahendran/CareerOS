@@ -14,6 +14,8 @@ from app.core.security import (
     create_access_token, create_refresh_token, decode_token, hash_password, validate_password, verify_password,
 )
 from app.models import ConnectedAccount, Notification, OAuthLoginCode, PasswordResetToken, Profile, Role, Subscription, User
+from app.models.analytics import AuditLog
+from app.models.subscription import PaymentTransaction
 from app.services.maintenance_service import require_auth_allowed
 from app.utils import utcnow
 
@@ -24,6 +26,13 @@ def _sha(v: str) -> str:
     return hashlib.sha256(v.encode()).hexdigest()
 
 
+def is_expired(expires_at) -> bool:
+    now = utcnow()
+    if expires_at.tzinfo is None:
+        now = now.replace(tzinfo=None)
+    return expires_at < now
+
+
 def user_out(user: User) -> dict:
     p = user.profile
     return {
@@ -31,6 +40,9 @@ def user_out(user: User) -> dict:
         "full_name": p.full_name if p else None, "avatar_url": p.avatar_url if p else None,
         "target_role": p.target_role if p else None,
         "onboarded": p.onboarded if p else False,
+        "created_at": user.created_at,
+        "authentication_providers": [account.provider for account in user.connected_accounts],
+        "password_enabled": user.password_enabled,
     }
 
 
@@ -44,9 +56,17 @@ def issue_tokens(user: User) -> dict:
     }
 
 
-def _new_candidate(db: Session, email: str, name: str, password_hash: str, avatar: str | None = None) -> User:
+def _new_candidate(
+    db: Session,
+    email: str,
+    name: str,
+    password_hash: str,
+    avatar: str | None = None,
+    *,
+    password_enabled: bool = True,
+) -> User:
     # Public registration and Google sign-in can ONLY create candidates. Admins are seeded.
-    user = User(email=email, password_hash=password_hash, role=Role.CANDIDATE)
+    user = User(email=email, password_hash=password_hash, role=Role.CANDIDATE, password_enabled=password_enabled)
     user.profile = Profile(full_name=name.strip()[:160], avatar_url=avatar)
     db.add(user)
     db.flush()
@@ -77,6 +97,9 @@ def login(db: Session, email: str, password: str) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled")
+    if not user.password_enabled:
+        user.password_enabled = True
+        db.commit()
     require_auth_allowed(db, user.role)
     return issue_tokens(user)
 
@@ -109,7 +132,10 @@ def google_user(db: Session, sub: str, email: str, name: str, picture: str | Non
         if not user:
             # The callback verifies Google's email before calling this function.
             # Google users receive an unusable random password and a role-less profile.
-            user = _new_candidate(db, email, name or email.split("@")[0], hash_password(secrets.token_urlsafe(32)), picture)
+            user = _new_candidate(
+                db, email, name or email.split("@")[0], hash_password(secrets.token_urlsafe(32)), picture,
+                password_enabled=False,
+            )
         if not user.is_active:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled")
         if not link:
@@ -127,7 +153,7 @@ def google_user(db: Session, sub: str, email: str, name: str, picture: str | Non
 
 def exchange_code(db: Session, code: str) -> dict:
     row = db.get(OAuthLoginCode, _sha(code))
-    if not row or row.used_at or row.expires_at < utcnow():
+    if not row or row.purpose != "login" or row.used_at or is_expired(row.expires_at):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This sign-in link has expired. Please try again.")
     row.used_at = utcnow()
     db.commit()
@@ -136,6 +162,77 @@ def exchange_code(db: Session, code: str) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account not found or disabled")
     require_auth_allowed(db, user.role)
     return issue_tokens(user)
+
+
+def change_password(db: Session, user: User, current_password: str, new_password: str) -> dict:
+    if not user.password_enabled or not verify_password(current_password, user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+    try:
+        validate_password(new_password)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+    if verify_password(new_password, user.password_hash):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a password different from your current password")
+    try:
+        user.password_hash = hash_password(new_password)
+        user.token_version += 1
+        db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).delete(synchronize_session=False)
+        db.commit()
+        db.refresh(user)
+        return issue_tokens(user)
+    except Exception:
+        db.rollback()
+        raise
+
+
+def delete_account(
+    db: Session,
+    user: User,
+    *,
+    confirmation: str,
+    current_password: str | None = None,
+    google_reauth_code: str | None = None,
+) -> None:
+    if confirmation != "DELETE":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Type DELETE to confirm account deletion")
+    if user.password_enabled:
+        if not current_password or not verify_password(current_password, user.password_hash):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+    else:
+        if not any(account.provider == "google" for account in user.connected_accounts):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "This account has no supported reauthentication method")
+        code = db.get(OAuthLoginCode, _sha(google_reauth_code or ""))
+        if (
+            not code
+            or code.purpose != "google_reauth_proof"
+            or code.used_at is not None
+            or is_expired(code.expires_at)
+            or code.user_id != user.id
+        ):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Complete recent Google reauthentication before deleting your account")
+        code.used_at = utcnow()
+
+    try:
+        # Keep billing evidence for reconciliation while removing its account link and free-text failure details.
+        db.query(PaymentTransaction).filter(PaymentTransaction.user_id == user.id).update(
+            {PaymentTransaction.user_id: None, PaymentTransaction.failure_reason: None},
+            synchronize_session=False,
+        )
+        # Retain sanitized operational audit events, with no actor, entity reference, or free-text details.
+        db.query(AuditLog).filter(AuditLog.actor_id == user.id).update(
+            {AuditLog.actor_id: None, AuditLog.entity_id: None, AuditLog.detail: None},
+            synchronize_session=False,
+        )
+        db.query(AuditLog).filter(AuditLog.entity_id == user.id).update(
+            {AuditLog.entity_id: None, AuditLog.detail: None},
+            synchronize_session=False,
+        )
+        db.delete(user)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        log.error("Account deletion transaction failed: %s", type(exc).__name__)
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Account deletion could not be completed. Please try again.") from None
 
 
 # ---------------- Password reset ----------------
@@ -185,12 +282,13 @@ def reset_password(db: Session, token: str, password: str) -> None:
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == _sha(token)))
-    if not row or row.used_at or row.expires_at < utcnow():
+    if not row or row.used_at or is_expired(row.expires_at):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is invalid or has expired. Request a new one.")
     user = db.get(User, row.user_id)
     if not user:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is invalid or has expired.")
     user.password_hash = hash_password(password)
+    user.password_enabled = True
     user.token_version += 1
-    row.used_at = utcnow()
+    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).delete(synchronize_session=False)
     db.commit()

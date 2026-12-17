@@ -43,7 +43,7 @@ class PaymentTransaction(Base, TimestampMixin):
     )
 
     id: Mapped[str] = uuid_pk()
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     plan: Mapped[str] = mapped_column(String(40), nullable=False)
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)

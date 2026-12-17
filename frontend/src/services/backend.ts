@@ -14,6 +14,21 @@ import { API_BASE, ApiError, api as apiClient, request, tokens, type ApiUser } f
 
 export const USE_API = !!API_BASE;
 
+async function throwCloudFunctionError(error: unknown): Promise<never> {
+  if (error && typeof error === "object" && "context" in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      let message: string | null = null;
+      try {
+        const body = (await context.clone().json()) as { error?: unknown };
+        if (typeof body.error === "string") message = body.error;
+      } catch { /* use the connector's generic error below when no safe message is available */ }
+      if (message) throw new Error(message);
+    }
+  }
+  throw error instanceof Error ? error : new Error("Account security request failed.");
+}
+
 export const onboarding = {
   complete: (targetRole: string) => {
     if (!USE_API) throw new Error("Onboarding is unavailable in the legacy hosted workspace.");
@@ -29,6 +44,9 @@ export type AppUser = {
   target_role: string | null;
   onboarded: boolean;
   role: "admin" | "candidate";
+  created_at: string | null;
+  authentication_providers: string[];
+  password_enabled: boolean;
 };
 
 // ------------------------------------------------------------------ auth
@@ -46,6 +64,9 @@ const fromApi = (u: ApiUser): AppUser => ({
   target_role: u.target_role ?? null,
   onboarded: u.onboarded,
   role: u.role === "ADMIN" ? "admin" : "candidate",
+  created_at: u.created_at ?? null,
+  authentication_providers: u.authentication_providers ?? [],
+  password_enabled: u.password_enabled ?? false,
 });
 
 async function cloudUser(): Promise<AppUser | null> {
@@ -66,6 +87,13 @@ async function cloudUser(): Promise<AppUser | null> {
     // The legacy hosted profile schema has no onboarding field; keep its existing navigation flow.
     onboarded: true,
     role: isAdmin ? "admin" : "candidate",
+    created_at: u.created_at ?? null,
+    authentication_providers: Array.isArray(u.app_metadata?.["providers"])
+      ? u.app_metadata["providers"].filter((provider): provider is string => typeof provider === "string")
+      : (u.identities ?? []).map((identity) => identity.provider),
+    password_enabled: (Array.isArray(u.app_metadata?.["providers"])
+      ? u.app_metadata["providers"]
+      : (u.identities ?? []).map((identity) => identity.provider)).includes("email"),
   };
 }
 
@@ -157,6 +185,56 @@ export const auth = {
       body: { token, password },
       auth: false,
     });
+  },
+  async changePassword(currentPassword: string, newPassword: string) {
+    if (USE_API) {
+      const result = await apiClient.auth.changePassword({ current_password: currentPassword, new_password: newPassword });
+      tokens.set(result.access_token, result.refresh_token);
+      apiUserCache = Promise.resolve(fromApi(result.user));
+      emit();
+      return;
+    }
+    const { data, error } = await supabase.functions.invoke("account-security", {
+      body: { action: "change_password", current_password: currentPassword, new_password: newPassword },
+    });
+    if (error) await throwCloudFunctionError(error);
+    if (!data?.ok) throw new Error("Password could not be changed. Please try again.");
+  },
+  async deleteAccount(confirmation: "DELETE", currentPassword?: string, googleReauthCode?: string) {
+    if (USE_API) {
+      await apiClient.auth.deleteAccount({
+        confirmation,
+        ...(currentPassword ? { current_password: currentPassword } : {}),
+        ...(googleReauthCode ? { google_reauth_code: googleReauthCode } : {}),
+      });
+      return;
+    }
+    const { data, error } = await supabase.functions.invoke("account-security", {
+      body: { action: "delete_account", confirmation, current_password: currentPassword },
+    });
+    if (error) await throwCloudFunctionError(error);
+    if (!data?.ok) throw new Error("Account deletion could not be completed. Please try again.");
+  },
+  async beginGoogleReauth(userId: string) {
+    if (USE_API) {
+      return apiClient.auth.beginGoogleReauth();
+    }
+    sessionStorage.setItem("careeros.account-delete-reauth-user", userId);
+    const result = await lovable.auth.signInWithOAuth("google", {
+      redirect_uri: `${window.location.origin}/profile?googleReauth=1`,
+      extraParams: { prompt: "login select_account", max_age: "0" },
+    });
+    if (result.error) throw new Error(result.error.message ?? "Google reauthentication failed");
+    return null;
+  },
+  async clearAfterAccountDeletion() {
+    if (USE_API) {
+      tokens.clear();
+      apiUserCache = null;
+      emit();
+      return;
+    }
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
   },
   async google() {
     if (!USE_API) {

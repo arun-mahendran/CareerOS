@@ -30,11 +30,13 @@ let onboardingFails: boolean;
 let maintenanceOnProtectedRequests: boolean;
 let unrelatedServiceFailure: boolean;
 let currentRole: "CANDIDATE" | "ADMIN";
+let passwordEnabled: boolean;
 let client: QueryClient;
 const calls: string[] = [];
 const patch = vi.fn<(role: string) => Promise<Response>>();
 const createResume = vi.fn();
 let maintenanceStatusResponse: () => Promise<Response>;
+let lastChangePasswordBody: Record<string, string> | null;
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -44,8 +46,16 @@ beforeEach(() => {
   maintenanceOnProtectedRequests = false;
   unrelatedServiceFailure = false;
   currentRole = "CANDIDATE";
-  maintenanceStatusResponse = async () => Response.json({ enabled: false, message: null, estimated_return_at: null, support_email: null });
+  passwordEnabled = true;
+  maintenanceStatusResponse = async () =>
+    Response.json({
+      enabled: false,
+      message: null,
+      estimated_return_at: null,
+      support_email: null,
+    });
   calls.length = 0;
+  lastChangePasswordBody = null;
   createResume.mockClear();
   auth.invalidate();
   tokens.set("test-access", "test-refresh");
@@ -61,7 +71,9 @@ beforeEach(() => {
   );
   patch.mockReset().mockImplementation(async (role) => {
     savedRole = role;
-    return Response.json([{ id: "candidate", full_name: "Test", target_role: role, onboarded: true }]);
+    return Response.json([
+      { id: "candidate", full_name: "Test", target_role: role, onboarded: true },
+    ]);
   });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -70,10 +82,16 @@ beforeEach(() => {
       return patch(JSON.parse(String(init.body)).target_role);
     }
     if (path === "/profile/onboarding" && init.method === "POST") {
-      if (onboardingFails) return Response.json({ error: { message: "Save failed" } }, { status: 422 });
+      if (onboardingFails)
+        return Response.json({ error: { message: "Save failed" } }, { status: 422 });
       savedRole = JSON.parse(String(init.body)).target_role;
       accountOnboarded = true;
-      return Response.json({ target_role: savedRole, onboarded: true, full_name: "Test", avatar_url: null });
+      return Response.json({
+        target_role: savedRole,
+        onboarded: true,
+        full_name: "Test",
+        avatar_url: null,
+      });
     }
     if (path === "/data/resumes" && init.method === "POST") {
       const [resume] = JSON.parse(String(init.body)).rows;
@@ -89,22 +107,61 @@ beforeEach(() => {
         avatar_url: null,
         target_role: savedRole,
         onboarded: accountOnboarded,
+        created_at: "2024-01-02T00:00:00Z",
+        authentication_providers: ["google"],
+        password_enabled: passwordEnabled,
       });
+    if (path === "/auth/change-password" && init.method === "POST") {
+      lastChangePasswordBody = JSON.parse(String(init.body)) as Record<string, string>;
+      return Response.json({
+        access_token: "new-access",
+        refresh_token: "new-refresh",
+        expires_in: 1800,
+        user: {
+          id: "candidate",
+          email: "test@example.test",
+          full_name: "Test",
+          role: "CANDIDATE",
+          avatar_url: null,
+          target_role: savedRole,
+          onboarded: true,
+          password_enabled: true,
+          authentication_providers: ["google"],
+          created_at: "2024-01-02T00:00:00Z",
+        },
+      });
+    }
+    if (path === "/auth/delete-account" && init.method === "POST")
+      return new Response(null, { status: 204 });
     if (path === "/system/maintenance") return maintenanceStatusResponse();
-    if (path === "/auth/login" && init.method === "POST") return Response.json({ access_token: "signed-in", refresh_token: "refresh-token" });
+    if (path === "/auth/login" && init.method === "POST")
+      return Response.json({ access_token: "signed-in", refresh_token: "refresh-token" });
     if (path === "/subscription/status") return Response.json({ plan: "FREE" });
     if (path === "/notifications/unread-count") return Response.json({ count: 0 });
-    if (path === "/opportunities" && maintenanceOnProtectedRequests) return Response.json({
-      error: {
-        status: 503,
-        message: "Maintenance active",
-        code: "MAINTENANCE_MODE",
-        details: { enabled: true, message: "Scheduled maintenance", estimated_return_at: null, support_email: null },
-      },
-    }, { status: 503 });
-    if (path === "/opportunities" && unrelatedServiceFailure) return Response.json({
-      error: { status: 503, message: "Temporary service failure", code: "SERVICE_UNAVAILABLE" },
-    }, { status: 503 });
+    if (path === "/opportunities" && maintenanceOnProtectedRequests)
+      return Response.json(
+        {
+          error: {
+            status: 503,
+            message: "Maintenance active",
+            code: "MAINTENANCE_MODE",
+            details: {
+              enabled: true,
+              message: "Scheduled maintenance",
+              estimated_return_at: null,
+              support_email: null,
+            },
+          },
+        },
+        { status: 503 },
+      );
+    if (path === "/opportunities" && unrelatedServiceFailure)
+      return Response.json(
+        {
+          error: { status: 503, message: "Temporary service failure", code: "SERVICE_UNAVAILABLE" },
+        },
+        { status: 503 },
+      );
     if (path === "/opportunities") return Response.json({ items: [], total: 0, page_size: 100 });
     if (path === "/data/user_skills") return Response.json([{ skill: "React", level: 3 }]);
     return Response.json([]);
@@ -246,10 +303,18 @@ it("checks maintenance on login and registration before allowing auth requests",
 });
 
 it("keeps the login form available when pre-auth maintenance status is enabled", async () => {
-  maintenanceStatusResponse = async () => Response.json({ enabled: true, message: "Scheduled maintenance", estimated_return_at: null, support_email: null });
+  maintenanceStatusResponse = async () =>
+    Response.json({
+      enabled: true,
+      message: "Scheduled maintenance",
+      estimated_return_at: null,
+      support_email: null,
+    });
   authPage();
   expect(await screen.findByRole("heading", { name: "Sign in to CareerOS" })).toBeVisible();
-  expect(screen.queryByRole("heading", { name: "CareerOS is temporarily unavailable" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("heading", { name: "CareerOS is temporarily unavailable" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByLabelText("Email address")).toBeVisible();
   expect(screen.getByLabelText("Password")).toBeVisible();
 });
@@ -258,32 +323,53 @@ it("does not request maintenance status on successful authentication or authenti
   authPage();
   await screen.findByRole("heading", { name: "Sign in to CareerOS" });
   const statusCallsBeforeLogin = calls.filter((call) => call === "GET /system/maintenance").length;
-  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "test@example.test" } });
+  fireEvent.change(screen.getByLabelText("Email address"), {
+    target: { value: "test@example.test" },
+  });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
   expect(await screen.findByText(/build the right skills/)).toBeVisible();
-  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(statusCallsBeforeLogin);
+  expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(
+    statusCallsBeforeLogin,
+  );
 });
 
 it("shows the maintenance page after an authenticated protected request reports MAINTENANCE_MODE", async () => {
   maintenanceOnProtectedRequests = true;
   dashboard();
-  expect(await screen.findByRole("heading", { name: "CareerOS is temporarily unavailable" })).toBeVisible();
+  expect(
+    await screen.findByRole("heading", { name: "CareerOS is temporarily unavailable" }),
+  ).toBeVisible();
   expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(0);
 });
 
 it("shows the save warning only when maintenance rejects a user save before the handler", async () => {
-  patch.mockResolvedValueOnce(Response.json({ error: {
-    status: 503,
-    message: "Maintenance active",
-    code: "MAINTENANCE_MODE",
-    details: { enabled: true, message: "Scheduled maintenance", rejected_before_handler: true },
-  } }, { status: 503 }));
+  patch.mockResolvedValueOnce(
+    Response.json(
+      {
+        error: {
+          status: 503,
+          message: "Maintenance active",
+          code: "MAINTENANCE_MODE",
+          details: {
+            enabled: true,
+            message: "Scheduled maintenance",
+            rejected_before_handler: true,
+          },
+        },
+      },
+      { status: 503 },
+    ),
+  );
   dashboard();
   await selectBackend();
 
-  expect(await screen.findByText("Your last action could not be saved due to maintenance. Please try again once CareerOS is available.")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "Your last action could not be saved due to maintenance. Please try again once CareerOS is available.",
+    ),
+  ).toBeVisible();
   expect(toast.error).not.toHaveBeenCalled();
 });
 
@@ -291,13 +377,17 @@ it("does not treat an unrelated 503 as maintenance", async () => {
   unrelatedServiceFailure = true;
   dashboard();
   expect(await screen.findByText(/build the right skills/)).toBeVisible();
-  expect(screen.queryByRole("heading", { name: "CareerOS is temporarily unavailable" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("heading", { name: "CareerOS is temporarily unavailable" }),
+  ).not.toBeInTheDocument();
 });
 
 it("does not check maintenance when opening an admin page", async () => {
   currentRole = "ADMIN";
   page("/admin");
-  expect(await screen.findByText("Platform health across sources, jobs and notifications.")).toBeVisible();
+  expect(
+    await screen.findByText("Platform health across sources, jobs and notifications."),
+  ).toBeVisible();
   expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(0);
 });
 
@@ -341,6 +431,9 @@ it("keeps profile edits in sync and uses the confirmed role for new resumes", as
   const { router } = dashboard();
   await trigger(frontend);
   await act(() => router.navigate({ to: "/profile" }));
+  expect(await screen.findByRole("heading", { name: "Profile & Account" })).toBeVisible();
+  expect(screen.getByText("Google connected")).toBeVisible();
+  expect(screen.getByText("Member since").parentElement).toHaveTextContent("2024");
   const name = await screen.findByLabelText("Full name");
   fireEvent.change(name, { target: { value: "Draft" } });
   await selectBackend();
@@ -357,6 +450,57 @@ it("keeps profile edits in sync and uses the confirmed role for new resumes", as
       expect.objectContaining({ target_role: "Data Engineer" }),
     ),
   );
+}, 15000);
+
+it("validates and submits the authenticated password change dialog", async () => {
+  const { router } = dashboard();
+  await trigger(frontend);
+  await act(() => router.navigate({ to: "/profile" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change password" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Current password"), {
+    target: { value: "OldPassword1!" },
+  });
+  fireEvent.change(dialog.getByLabelText("New password"), { target: { value: "NewPassword2!" } });
+  expect(dialog.getByText("At least 8 characters")).toBeVisible();
+  expect(dialog.getByText("One uppercase letter")).toBeVisible();
+  expect(dialog.getByText("One special character")).toBeVisible();
+  const submit = dialog.getByRole("button", { name: "Change password" });
+  expect(submit).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("Confirm new password"), {
+    target: { value: "NewPassword2!" },
+  });
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(lastChangePasswordBody).toEqual({
+      current_password: "OldPassword1!",
+      new_password: "NewPassword2!",
+    }),
+  );
+  expect(toast.success).toHaveBeenCalledWith(
+    "Password changed. Other sessions have been signed out.",
+  );
+}, 15000);
+
+it("requires DELETE and current password before account deletion, then clears the session", async () => {
+  const { router } = dashboard();
+  await trigger(frontend);
+  await act(() => router.navigate({ to: "/profile" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete account" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const submit = dialog.getByRole("button", { name: "Permanently delete account" });
+  expect(submit).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("Current password"), {
+    target: { value: "OldPassword1!" },
+  });
+  fireEvent.change(dialog.getByLabelText("Type DELETE to confirm"), {
+    target: { value: "DELETE" },
+  });
+  expect(submit).toBeEnabled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(calls).toContain("POST /auth/delete-account"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(toast.success).toHaveBeenCalledWith("Your CareerOS account has been deleted.");
 }, 15000);
 
 it("keeps role-based pages synchronized when changing roles outside the dashboard", async () => {

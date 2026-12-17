@@ -147,7 +147,13 @@ class PasswordResetToken(Base):
 class OAuthLoginCode(Base):
     """One-time code handed to the browser after Google sign-in, exchanged for tokens within 2 minutes."""
     __tablename__ = "oauth_login_codes"
+    __table_args__ = (CheckConstraint(
+        "purpose IN ('login', 'google_reauth_state', 'google_reauth_proof')",
+        name="ck_oauth_login_codes_purpose",
+    ),)
     code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = user_fk()
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purpose: Mapped[str] = mapped_column(String(32), default="login", server_default="login", nullable=False)
+    nonce: Mapped[str | None] = mapped_column(String(128))

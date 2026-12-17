@@ -38,6 +38,9 @@ export const profileQuery = queryOptions({
       avatar_url: u.avatar_url,
       role: u.role,
       onboarded: u.onboarded,
+      created_at: u.created_at,
+      authentication_providers: u.authentication_providers,
+      password_enabled: u.password_enabled,
     };
   },
 });

@@ -20,8 +20,12 @@ class User(Base, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"), default=Role.CANDIDATE)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    password_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     token_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to invalidate refresh tokens
     profile: Mapped["Profile"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    connected_accounts: Mapped[list["ConnectedAccount"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="select"
+    )
 
 
 class Profile(Base, TimestampMixin):

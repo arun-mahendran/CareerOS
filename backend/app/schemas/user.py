@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,9 @@ class UserOut(ORM):
     avatar_url: str | None = None
     target_role: str | None = None
     onboarded: bool = False
+    created_at: datetime | None = None
+    authentication_providers: list[str] = Field(default_factory=list)
+    password_enabled: bool = True
 
 
 class ProfileOut(ORM):
