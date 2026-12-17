@@ -6,7 +6,7 @@ from sqlalchemy import case, func, select
 
 from app.models import Application, AuditLog, Company, Job, JobSource, PaymentRefund, PaymentTransaction, Profile, Subscription, User
 from app.routers import DB, AdminUser
-from app.schemas.company import CompanyIn
+from app.schemas.company import AdminCompaniesPage, CompanyIn
 from app.schemas.job import AdminJobsPage, JobAdminUpdate, SourceAdminOut, SourceCreate, SourceUpdate, SyncResultOut
 from app.services.subscription_service import is_premium_active
 
@@ -230,6 +230,28 @@ def set_active(user_id: str, active: bool, admin: AdminUser, db: DB):
 @router.get("/companies")
 def companies(admin: AdminUser, db: DB):
     return db.scalars(select(Company).order_by(Company.name)).all()
+
+
+@router.get("/companies/page", response_model=AdminCompaniesPage)
+def company_page(
+    admin: AdminUser,
+    db: DB,
+    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=200),
+):
+    conditions = []
+    if q and q.strip():
+        search = f"%{q.strip()}%"
+        conditions.append(Company.name.ilike(search) | Company.industry.ilike(search))
+    total = db.scalar(select(func.count(Company.id)).where(*conditions)) or 0
+    items = db.scalars(
+        select(Company)
+        .where(*conditions)
+        .order_by(Company.name.asc(), Company.id.asc())
+        .limit(10)
+        .offset(offset)
+    ).all()
+    return {"items": items, "total": total, "limit": 10, "offset": offset}
 
 
 @router.post("/companies", status_code=201)

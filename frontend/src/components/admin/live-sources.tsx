@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FlaskConical, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
-import { AdminPage, Confirm, Panel, StatusBadge, StatCard, btn, btnPrimary } from "@/components/admin/ui";
+import { AdminPage, AdminPagination, Confirm, Panel, StatusBadge, StatCard, btn, btnPrimary } from "@/components/admin/ui";
 import { jobSources, type JobSourceRecord, type SyncResult } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,7 @@ function describe(r: SyncResult) {
 
 /** Real job-source management backed by the CareerOS server. */
 export function LiveSources() {
-  const pageSize = 10;
+  const pageSize = 12;
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["admin", "job-sources"], queryFn: jobSources.list, refetchInterval: 30_000 });
   const [form, setForm] = useState({ provider: "greenhouse", board_token: "", company_name: "", careers_url: "", region: "global" });
@@ -187,15 +187,14 @@ export function LiveSources() {
         ))}
       </div>
       {filtered.length > 0 && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">
-            Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} boards
-          </span>
-          <div className="flex items-center gap-2">
-            <button className={btn} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
-            <span className="text-muted-foreground">Page {currentPage} of {pageCount}</span>
-            <button className={btn} disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
-          </div>
+        <div className="mt-5">
+          <AdminPagination
+            total={filtered.length}
+            page={currentPage - 1}
+            pageSize={pageSize}
+            itemLabel="boards"
+            onPageChange={(nextPage) => setPage(nextPage + 1)}
+          />
         </div>
       )}
     </AdminPage>

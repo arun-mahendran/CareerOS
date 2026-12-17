@@ -1,6 +1,6 @@
-export type AdminJobPageEntry = number | { ellipsisAfter: number };
+export type AdminPageEntry = number | { ellipsisAfter: number };
 
-export function adminJobPageEntries(total: number, pageSize: number, page: number): AdminJobPageEntry[] {
+export function adminPageEntries(total: number, pageSize: number, page: number): AdminPageEntry[] {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   if (pageCount <= 7) return Array.from({ length: pageCount }, (_, index) => index);
 
@@ -8,7 +8,7 @@ export function adminJobPageEntries(total: number, pageSize: number, page: numbe
   const selected = [...new Set([0, current - 1, current, current + 1, pageCount - 1])]
     .filter((number) => number >= 0 && number < pageCount)
     .sort((left, right) => left - right);
-  const entries: AdminJobPageEntry[] = [];
+  const entries: AdminPageEntry[] = [];
   selected.forEach((number, index) => {
     if (index > 0) {
       const previous = selected[index - 1];
@@ -20,7 +20,7 @@ export function adminJobPageEntries(total: number, pageSize: number, page: numbe
   return entries;
 }
 
-export function adminJobResultRange(total: number, pageSize: number, page: number) {
+export function adminResultRange(total: number, pageSize: number, page: number) {
   return {
     first: total === 0 ? 0 : page * pageSize + 1,
     last: Math.min((page + 1) * pageSize, total),

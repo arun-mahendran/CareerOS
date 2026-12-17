@@ -6,6 +6,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { adminPageEntries, adminResultRange } from "@/lib/admin-pagination";
 
 export function AdminPage({ title, sub, crumbs = [], right, children, live = false }: { title: string; sub?: string; crumbs?: { label: string; to?: string }[]; right?: ReactNode; children: ReactNode; live?: boolean }) {
   return (
@@ -179,6 +180,52 @@ export function Pager({ page, pages, total, setPage }: { page: number; pages: nu
         <button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-md border p-1.5 hover:bg-muted disabled:opacity-40"><ChevronLeft className="size-3.5" /></button>
         <button aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)} className="rounded-md border p-1.5 hover:bg-muted disabled:opacity-40"><ChevronRight className="size-3.5" /></button>
       </div>
+    </div>
+  );
+}
+
+export function AdminPagination({
+  total,
+  page,
+  pageSize,
+  itemLabel,
+  onPageChange,
+  pageSizeOptions,
+  onPageSizeChange,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  itemLabel: string;
+  onPageChange: (page: number) => void;
+  pageSizeOptions?: number[];
+  onPageSizeChange?: (size: number) => void;
+}) {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const { first, last } = adminResultRange(total, pageSize, page);
+  const pageEntries = adminPageEntries(total, pageSize, page);
+  const pageButton = "grid size-8 place-items-center rounded-md text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
+
+  return (
+    <div className="flex flex-col gap-3 border-t px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+        <span>Showing {first}–{last} of {total} {itemLabel}</span>
+        {pageSizeOptions && onPageSizeChange && (
+          <label className="flex items-center gap-2">
+            Rows per page
+            <select aria-label="Rows per page" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} className="h-8 rounded-md border bg-background px-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      <nav aria-label={`${itemLabel[0]?.toUpperCase() ?? "R"}${itemLabel.slice(1)} pages`} className="flex items-center gap-1 self-end sm:self-auto">
+        <button type="button" aria-label="Previous page" disabled={page <= 0} onClick={() => onPageChange(page - 1)} className={`${pageButton} border`}><ChevronLeft className="size-4" /></button>
+        {pageEntries.map((entry) => typeof entry === "number" ? (
+          <button key={entry} type="button" aria-label={`Page ${entry + 1}`} aria-current={page === entry ? "page" : undefined} onClick={() => onPageChange(entry)} className={`${pageButton} ${page === entry ? "bg-primary text-primary-foreground hover:bg-primary" : "text-foreground"}`}>{entry + 1}</button>
+        ) : <span key={`ellipsis-${entry.ellipsisAfter}`} aria-hidden="true" className="grid size-8 place-items-center text-muted-foreground">…</span>)}
+        <button type="button" aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => onPageChange(page + 1)} className={`${pageButton} border`}><ChevronRight className="size-4" /></button>
+      </nav>
     </div>
   );
 }

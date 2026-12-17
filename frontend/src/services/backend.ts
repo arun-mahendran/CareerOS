@@ -673,6 +673,12 @@ export type CompanyRecord = {
   active_jobs: number;
   followed: boolean;
 };
+export type AdminCompaniesPage = {
+  items: CompanyRecord[];
+  total: number;
+  limit: 10;
+  offset: number;
+};
 export const companyDirectory = {
   list: () => request<CompanyRecord[]>("/companies"),
   follow: (id: string) =>
@@ -769,6 +775,8 @@ export const admin = {
       { method: "PUT", query: { active } },
     ),
   companies: () => request<CompanyRecord[]>("/admin/companies"),
+  companyPage: (query: { offset: number; q?: string }) =>
+    request<AdminCompaniesPage>("/admin/companies/page", { query }),
   jobs: (query: { limit: 25 | 50 | 100; offset: number; q?: string; status?: string }) =>
     request<AdminJobsResponse>("/admin/jobs", { query }),
   payments: (query: {

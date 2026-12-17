@@ -1,14 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, MoreHorizontal } from "lucide-react";
+import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { AdminPage, Panel, Table, StatusBadge, SearchInput, FilterSelect, Empty, btn } from "@/components/admin/ui";
+import { AdminPage, AdminPagination, Panel, Table, StatusBadge, SearchInput, FilterSelect, Empty, btn } from "@/components/admin/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BackendRequired } from "@/components/admin/backend-required";
 import { USE_API, admin, type AdminJobRecord } from "@/services/backend";
 import { adminJobProviderName, formatAdminJobPostedDate } from "@/lib/admin-job-display";
-import { adminJobPageEntries, adminJobResultRange } from "@/lib/admin-jobs-pagination";
 
 export const Route = createFileRoute("/_authenticated/admin/jobs")({
   head: () => ({ meta: [{ title: "Jobs — CareerOS Admin" }, { name: "description", content: "Manage real aggregated job listings." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Jobs — CareerOS Admin" }, { property: "og:description", content: "Manage real aggregated job listings." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
@@ -90,56 +89,18 @@ function Jobs() {
           </div>
         </>}
         {!q.isPending && !q.isError && (
-          <JobsPagination
+          <AdminPagination
             total={total}
             page={page}
             pageSize={pageSize}
+            itemLabel="jobs"
             onPageChange={setPage}
-            onPageSizeChange={(size) => { setPageSize(size); setPage(0); }}
+            pageSizeOptions={[25, 50, 100]}
+            onPageSizeChange={(size) => { setPageSize(size as 25 | 50 | 100); setPage(0); }}
           />
         )}
       </Panel>
     </AdminPage>
-  );
-}
-
-function JobsPagination({
-  total,
-  page,
-  pageSize,
-  onPageChange,
-  onPageSizeChange,
-}: {
-  total: number;
-  page: number;
-  pageSize: 25 | 50 | 100;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (size: 25 | 50 | 100) => void;
-}) {
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const { first, last } = adminJobResultRange(total, pageSize, page);
-  const visiblePages = adminJobPageEntries(total, pageSize, page);
-  const pageButton = "grid size-8 place-items-center rounded-md text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
-
-  return (
-    <div className="flex flex-col gap-3 border-t px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
-        <span>Showing {first}–{last} of {total} jobs</span>
-        <label className="flex items-center gap-2">
-          Rows per page
-          <select aria-label="Rows per page" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value) as 25 | 50 | 100)} className="h-8 rounded-md border bg-background px-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
-          </select>
-        </label>
-      </div>
-      <nav aria-label="Job list pages" className="flex items-center gap-1 self-end sm:self-auto">
-        <button type="button" aria-label="Previous page" disabled={page <= 0} onClick={() => onPageChange(page - 1)} className={`${pageButton} border`}><ChevronLeft className="size-4" /></button>
-        {visiblePages.map((number) => typeof number === "number" ? (
-          <button key={number} type="button" aria-label={`Page ${number + 1}`} aria-current={page === number ? "page" : undefined} onClick={() => onPageChange(number)} className={`${pageButton} ${page === number ? "bg-primary text-primary-foreground hover:bg-primary" : "text-foreground"}`}>{number + 1}</button>
-        ) : <span key={`ellipsis-${number.ellipsisAfter}`} aria-hidden="true" className="grid size-8 place-items-center text-muted-foreground">…</span>)}
-        <button type="button" aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => onPageChange(page + 1)} className={`${pageButton} border`}><ChevronRight className="size-4" /></button>
-      </nav>
-    </div>
   );
 }
 
