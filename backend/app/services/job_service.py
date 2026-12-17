@@ -74,7 +74,8 @@ def page_meta(db: Session) -> dict:
 def list_jobs(db: Session, user_id: str, q: str | None, mode: str | None, level: str | None,
               location: str | None, company_id: str | None, sort: str, page: int, page_size: int,
               employment_type: str | None = None, skill: str | None = None, remote: bool | None = None,
-              new_only: bool = False, posted_within: str | None = None) -> dict:
+              new_only: bool = False, posted_within: str | None = None,
+              department: str | None = None) -> dict:
     stmt = _base()
     if posted_within:
         now = utcnow()
@@ -94,6 +95,8 @@ def list_jobs(db: Session, user_id: str, q: str | None, mode: str | None, level:
     if skill:
         stmt = stmt.where(Job.id.in_(select(JobSkill.job_id).join(Skill, Skill.id == JobSkill.skill_id)
                                      .where(Skill.name.ilike(f"%{skill}%"))))
+    if department:
+        stmt = stmt.where(Job.department == department)
     if new_only:
         stmt = stmt.where(Job.first_seen_at >= utcnow() - timedelta(hours=get_settings().NEW_JOB_WINDOW_HOURS),
                           JobSource.is_demo.is_(False))

@@ -291,7 +291,11 @@ it("keeps new candidates on onboarding when the role save fails", async () => {
 
 it("does not check maintenance on landing, authenticated refresh, or authenticated navigation", async () => {
   const view = page("/");
-  await screen.findByRole("link", { name: /sign in/i });
+  expect(
+    await screen.findByRole("heading", {
+      name: /Organize your job search and grow with a clear plan\./i,
+    }),
+  ).toBeVisible();
   expect(calls.some((call) => call.includes("/system/maintenance"))).toBe(false);
 
   cleanup();

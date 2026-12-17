@@ -66,6 +66,10 @@ class Job(Base, TimestampMixin):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     content_hash: Mapped[str | None] = mapped_column(String(64))
+    skill_extraction_status: Mapped[str] = mapped_column(String(20), default="PENDING", server_default="PENDING", nullable=False)
+    skill_extraction_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    skill_extraction_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    skill_extracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     company = relationship("Company", back_populates="jobs")
     source = relationship("JobSource")
     skills = relationship("JobSkill", cascade="all, delete-orphan")
@@ -77,8 +81,9 @@ class JobSkill(Base):
     id: Mapped[str] = uuid_pk()
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     skill_id: Mapped[str] = mapped_column(ForeignKey("skills.id", ondelete="CASCADE"), index=True)
-    required_level: Mapped[int] = mapped_column(Integer, default=70)
+    required_level: Mapped[int] = mapped_column(Integer)
     importance: Mapped[str] = mapped_column(String(20), default="REQUIRED")  # REQUIRED | PREFERRED
+    origin: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual", nullable=False)
     skill = relationship("Skill")
 
 

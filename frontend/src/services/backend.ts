@@ -679,8 +679,144 @@ export type AdminCompaniesPage = {
   limit: 10;
   offset: number;
 };
+export type CompanyDirectoryPage = {
+  items: CompanyRecord[];
+  total: number;
+  page: number;
+  page_size: 12;
+  industries: string[];
+  locations: string[];
+};
+export type InsightDistribution = {
+  items: { name: string; count: number }[];
+  known: number;
+  total: number;
+};
+export type CompanyIntelligence = {
+  company: CompanyRecord;
+  open_positions: number;
+  recently_posted: number;
+  hiring_locations: number;
+  hiring_departments: number;
+  last_successful_sync: string | null;
+  departments: InsightDistribution;
+  locations: InsightDistribution;
+  work_arrangements: InsightDistribution;
+  employment_types: InsightDistribution;
+  posting_activity: { date: string; count: number }[];
+  verified_posting_coverage: number;
+};
+export type SkillDemandItem = {
+  skill_id: string;
+  skill: string;
+  category: string;
+  jobs_requesting: number;
+  demand_percent: number;
+};
+export type CompanySkillDemand = {
+  eligible_jobs: number;
+  analyzed_jobs: number;
+  insufficient_jobs: number;
+  awaiting_jobs: number;
+  failed_jobs: number;
+  extraction_coverage_percent: number;
+  unique_skills: number;
+  items: SkillDemandItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  categories: string[];
+  departments: string[];
+  top_skills: SkillDemandItem[];
+};
+export type CompatibilitySkill = {
+  skill: string;
+  category: string;
+  candidate_level: number | null;
+  candidate_level_label: string;
+  requirement_level: number | null;
+  importance: "REQUIRED" | "PREFERRED" | "UNSPECIFIED";
+  target_status: "ON_TARGET" | "BELOW_TARGET" | "UNSPECIFIED" | "NOT_ASSESSED" | "MISSING";
+  jobs_requesting: number;
+  required_jobs: number;
+  preferred_jobs: number;
+  role_template_importance: "REQUIRED" | "PREFERRED" | null;
+  explanation: string;
+};
+export type CompatibilityOpportunity = {
+  job_id: string;
+  title: string;
+  location: string | null;
+  work_arrangement: string | null;
+  experience_level: string | null;
+  matched_skills: CompatibilitySkill[];
+  missing_skills: CompatibilitySkill[];
+  not_assessed_skills: CompatibilitySkill[];
+  requirement_count: number;
+  assessed_count: number;
+  assessment_coverage_percent: number;
+  ranking_confidence: "SUFFICIENT" | "LIMITED";
+  role_match_basis: "TITLE" | "DEPARTMENT_AND_SKILLS";
+  match_explanation: string;
+  experience_caveat: string;
+};
+export type CompanyCompatibility = {
+  status: "READY" | "NO_TARGET_ROLE" | "UNSUPPORTED_ROLE" | "NO_RELEVANT_OPPORTUNITIES";
+  target_role: string | null;
+  relevant_opportunities: number;
+  matched_skills: CompatibilitySkill[];
+  missing_skills: CompatibilitySkill[];
+  not_assessed_skills: CompatibilitySkill[];
+  skill_count: number;
+  assessed_skill_count: number;
+  assessment_coverage_percent: number;
+  limited_data_opportunities: number;
+  opportunities: CompatibilityOpportunity[];
+  total: number;
+  page: number;
+  page_size: number;
+  priority_missing_skills: CompatibilitySkill[];
+  priority_not_assessed_skills: CompatibilitySkill[];
+  ranking_method: string;
+};
 export const companyDirectory = {
   list: () => request<CompanyRecord[]>("/companies"),
+  page: (filters: {
+    q?: string;
+    industry?: string;
+    location?: string;
+    hiring_now?: boolean;
+    following?: boolean;
+    page: number;
+  }) => request<CompanyDirectoryPage>("/companies/page", { query: filters }),
+  intelligence: (id: string) =>
+    request<CompanyIntelligence>(`/companies/${encodeURIComponent(id)}/intelligence`),
+  skillDemand: (
+    id: string,
+    filters: {
+      q?: string;
+      category?: string;
+      department?: string;
+      page?: number;
+      page_size?: number;
+    },
+  ) =>
+    request<CompanySkillDemand>(`/companies/${encodeURIComponent(id)}/skill-demand`, {
+      query: filters,
+    }),
+  compatibility: (id: string, page = 1, page_size = 5) =>
+    request<CompanyCompatibility>(`/companies/${encodeURIComponent(id)}/compatibility`, {
+      query: { page, page_size },
+    }),
+  jobs: (
+    id: string,
+    page = 1,
+    page_size = 20,
+    filters: { q?: string; skill?: string; department?: string } = {},
+  ) =>
+    request<LiveJobPage>(`/companies/${encodeURIComponent(id)}/jobs`, {
+      query: { page, page_size, ...filters },
+    }),
   follow: (id: string) =>
     request<void>(`/companies/${encodeURIComponent(id)}/follow`, { method: "POST" }),
   unfollow: (id: string) =>

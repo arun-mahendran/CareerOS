@@ -86,3 +86,14 @@ def test_each_supported_role_analysis_uses_its_configured_template(ctx, target_r
     names = [item.skill.name for item in items]
     assert len(names) == len(set(names))
     assert set(names) == set(ROLE_TEMPLATES[target_role])
+
+
+def test_new_role_template_skills_use_specific_extractor_categories(ctx):
+    react = ctx.db.query(Skill).filter(Skill.name == "React").one()
+    ctx.db.delete(react)
+    ctx.db.flush()
+
+    analyze(ctx.db, ctx.candidate.id, "ROLE", "Frontend Engineer", None)
+
+    recreated = ctx.db.query(Skill).filter(Skill.name == "React").one()
+    assert recreated.category == "Frameworks"

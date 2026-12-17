@@ -1,6 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Briefcase, Building2, Check, ExternalLink, Globe, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { AdminPagination } from "@/components/admin/ui";
 import type { Company, Job } from "@/lib/data";
-import { jobCatalogQuery, type JobCatalog } from "@/lib/job-catalog";
-import { ALL, EMPTY_FILTERS, filterCompanies, filterOptions, hasActiveFilters, initials, jobsFor, paginateItems, type DirectoryFilters } from "@/lib/companies/directory";
+import { toCatalogJob } from "@/lib/job-catalog";
+import { ALL, EMPTY_FILTERS, hasActiveFilters, initials, type DirectoryFilters } from "@/lib/companies/directory";
 import { USE_API, companyDirectory } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
@@ -19,29 +19,43 @@ const DESC = "Discover companies, explore open positions, and follow organizatio
 
 export const Route = createFileRoute("/_authenticated/companies")({
   head: () => ({ meta: [{ title: "Explore companies — CareerOS" }, { name: "description", content: DESC }, { property: "og:title", content: "Explore companies — CareerOS" }, { property: "og:description", content: DESC }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
-  component: Companies,
+  component: CompaniesRoute,
 });
+
+function CompaniesRoute() {
+  const detail = useRouterState({ select: (state) => state.location.pathname.startsWith("/companies/") });
+  return detail ? <Outlet /> : <Companies />;
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const companyCount = (n: number) => plural(n, "company", "companies");
 const PAGE_SIZE = 12;
-const EMPTY_COMPANIES: Company[] = [];
-const EMPTY_JOBS: Job[] = [];
+export const asCompany = (c: import("@/services/backend").CompanyRecord): Company => ({
+  id: c.id, slug: c.slug, name: c.name, industry: c.industry ?? "Not specified", hq: c.headquarters ?? "Not specified",
+  website: c.website_url ?? "", careers: c.careers_url ?? "", logo: c.logo_url ?? "", about: c.description ?? "",
+  activeJobs: c.active_jobs, followed: c.followed,
+});
 
 function Companies() {
-  const catalog = useQuery(jobCatalogQuery);
   const [f, setF] = useState<DirectoryFilters>(EMPTY_FILTERS);
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
   const previousPage = useRef(1);
-  const companies = catalog.data?.companies ?? EMPTY_COMPANIES;
-  const jobs = catalog.data?.jobs ?? EMPTY_JOBS;
-  const options = useMemo(() => filterOptions(companies), [companies]);
-  const list = useMemo(() => filterCompanies(companies, jobs, f), [companies, jobs, f]);
-  const pageCount = Math.ceil(list.length / PAGE_SIZE);
+  useEffect(() => { const timer = setTimeout(() => setSearch(f.q.trim()), 300); return () => clearTimeout(timer); }, [f.q]);
+  const catalog = useQuery({
+    queryKey: ["companies", "page", search, f.industry, f.location, f.activeOnly, f.followedOnly, page],
+    queryFn: () => companyDirectory.page({ page, ...(search && { q: search }),
+      ...(f.industry !== ALL && { industry: f.industry }), ...(f.location !== ALL && { location: f.location }),
+      hiring_now: f.activeOnly, following: f.followedOnly }),
+    enabled: USE_API, placeholderData: keepPreviousData,
+  });
+  const companies = catalog.data?.items.map(asCompany) ?? [];
+  const options = { industries: catalog.data?.industries ?? [], locations: catalog.data?.locations ?? [] };
+  const total = catalog.data?.total ?? 0;
+  const pageCount = Math.ceil(total / PAGE_SIZE);
   const currentPage = Math.min(page, Math.max(1, pageCount));
-  const pageCompanies = paginateItems(list, currentPage, PAGE_SIZE);
   const set = (patch: Partial<DirectoryFilters>) => {
     setF((cur) => ({ ...cur, ...patch }));
     setPage(1);
@@ -69,9 +83,9 @@ function Companies() {
         eyebrow="Company directory"
         title="Explore companies"
         sub={DESC}
-        right={catalog.isSuccess && companies.length > 0 ? (
+        right={catalog.isSuccess && total > 0 ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-            <Building2 className="size-3.5" />{companyCount(companies.length)}
+            <Building2 className="size-3.5" />{companyCount(total)}
           </span>
         ) : undefined}
       />
@@ -93,29 +107,29 @@ function Companies() {
         </div>
       </div>
 
-      {catalog.isPending ? (
+      {USE_API && catalog.isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}</div>
-      ) : catalog.isError ? (
+      ) : USE_API && catalog.isError ? (
         <div className="rounded-2xl border bg-card p-8 text-center text-sm shadow-soft">Couldn't load companies. <button className="text-primary underline" onClick={() => catalog.refetch()}>Try again</button></div>
-      ) : list.length === 0 ? (
+      ) : companies.length === 0 ? (
         <div className="rounded-2xl border bg-card p-10 text-center shadow-soft">
           <Building2 className="mx-auto size-6 text-muted-foreground" />
-          <p className="mt-3 font-medium">{companies.length ? "No companies match your filters" : "No companies yet"}</p>
+          <p className="mt-3 font-medium">{hasActiveFilters(f) ? "No companies match your filters" : "No companies yet"}</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            {companies.length ? "Try a different search or clear the filters."
+            {hasActiveFilters(f) ? "Try a different search or clear the filters."
               : USE_API ? "Companies appear after an admin adds and verifies an official job board."
               : "Connect the CareerOS server (VITE_API_URL) to load companies from official job boards."}
           </p>
-          {companies.length > 0 && <button type="button" onClick={resetFilters} className="mt-4 text-sm font-medium text-primary hover:underline">Clear filters</button>}
+          {hasActiveFilters(f) && <button type="button" onClick={resetFilters} className="mt-4 text-sm font-medium text-primary hover:underline">Clear filters</button>}
         </div>
       ) : (
         <>
           <section ref={resultsRef} aria-label="Company results" className="scroll-mt-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {pageCompanies.map((c) => <CompanyCard key={c.id} c={c} onViewJobs={() => setOpenId(c.id)} />)}
+              {companies.map((c) => <CompanyCard key={c.id} c={c} onViewJobs={() => setOpenId(c.id)} />)}
             </div>
             <div className="mt-5">
-              <AdminPagination total={list.length} page={currentPage - 1} pageSize={PAGE_SIZE} itemLabel="companies" onPageChange={(nextPage) => setPage(nextPage + 1)} hideNavigationWhenSinglePage />
+              <AdminPagination total={total} page={currentPage - 1} pageSize={PAGE_SIZE} itemLabel="companies" onPageChange={(nextPage) => setPage(nextPage + 1)} hideNavigationWhenSinglePage />
             </div>
           </section>
         </>
@@ -123,7 +137,7 @@ function Companies() {
 
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-          {open && <CompanyJobs c={open} jobs={jobsFor(open, jobs)} />}
+          {open && <CompanyJobs key={open.id} c={open} />}
         </SheetContent>
       </Sheet>
     </>
@@ -154,19 +168,19 @@ function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () =>
   );
 }
 
-function Logo({ c, size = "md" }: { c: Company; size?: "md" | "lg" }) {
+export function Logo({ c, size = "md" }: { c: Company; size?: "md" | "lg" }) {
   const [failed, setFailed] = useState(false);
   const box = size === "lg" ? "size-12 rounded-xl text-base" : "size-11 rounded-xl text-sm";
   if (c.logo && !failed) return <img src={c.logo} alt={`${c.name} logo`} onError={() => setFailed(true)} className={cn(box, "shrink-0 border bg-background object-contain p-1")} />;
   return <span aria-hidden className={cn(box, "grid shrink-0 place-items-center border bg-accent font-display font-bold text-accent-foreground")}>{initials(c.name)}</span>;
 }
 
-function FollowButton({ c }: { c: Company }) {
+export function FollowButton({ c }: { c: Company }) {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: () => (c.followed ? companyDirectory.unfollow(c.id) : companyDirectory.follow(c.id)),
     onSuccess: () => {
-      qc.setQueryData<JobCatalog>(jobCatalogQuery.queryKey, (cur) => cur && { ...cur, companies: cur.companies.map((x) => (x.id === c.id ? { ...x, followed: !c.followed } : x)) });
+      void qc.invalidateQueries({ queryKey: ["companies"] });
       toast.success(c.followed ? `Unfollowed ${c.name}` : `Following ${c.name}`);
     },
     onError: (e) => { if (!isMaintenanceRejection(e)) toast.error(e instanceof Error ? e.message : "Couldn't update follow status."); },
@@ -199,10 +213,10 @@ function CompanyCard({ c, onViewJobs }: { c: Company; onViewJobs: () => void }) 
         </span>
       </div>
       <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3">
-        <button type="button" onClick={onViewJobs} disabled={c.activeJobs === 0}
+        <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={onViewJobs} disabled={c.activeJobs === 0}
           className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
           View jobs
-        </button>
+        </button><Link to="/companies/$companyId" params={{ companyId: c.slug || c.id }} className="inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View insights</Link></div>
         {link && (
           <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground hover:text-primary">
             {c.careers ? "Careers page" : "Website"}<ExternalLink className="size-3 shrink-0" />
@@ -213,7 +227,10 @@ function CompanyCard({ c, onViewJobs }: { c: Company; onViewJobs: () => void }) 
   );
 }
 
-function CompanyJobs({ c, jobs }: { c: Company; jobs: Job[] }) {
+function CompanyJobs({ c }: { c: Company }) {
+  const [page, setPage] = useState(1);
+  const listing = useQuery({ queryKey: ["companies", c.id, "jobs", page], queryFn: () => companyDirectory.jobs(c.id, page, 20), enabled: USE_API });
+  const jobs: Job[] = listing.data?.items.map(toCatalogJob) ?? [];
   return (
     <>
       <SheetHeader className="border-b p-5 pr-12 text-left">
@@ -231,6 +248,8 @@ function CompanyJobs({ c, jobs }: { c: Company; jobs: Job[] }) {
         </div>
       </SheetHeader>
       <ul className="flex-1 divide-y overflow-y-auto">
+        {listing.isPending && <li className="p-8 text-center text-sm text-muted-foreground">Loading jobs…</li>}
+        {listing.isError && <li className="p-8 text-center text-sm text-destructive">Could not load jobs. <button type="button" onClick={() => listing.refetch()} className="underline">Try again</button></li>}
         {jobs.map((j) => (
           <li key={j.id} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/50">
             <Link to="/jobs/$jobId" params={{ jobId: j.id }} className="min-w-0 flex-1">
@@ -240,8 +259,9 @@ function CompanyJobs({ c, jobs }: { c: Company; jobs: Job[] }) {
             {j.portal && <a href={j.portal} target="_blank" rel="noreferrer" aria-label={`Apply for ${j.title} on the official portal`} className="shrink-0 rounded-md border px-2 py-1 text-xs text-muted-foreground hover:border-primary/50 hover:text-primary">Apply <ExternalLink className="inline size-3" /></a>}
           </li>
         ))}
-        {jobs.length === 0 && <li className="p-8 text-center text-sm text-muted-foreground">No listed roles right now.</li>}
+        {listing.isSuccess && jobs.length === 0 && <li className="p-8 text-center text-sm text-muted-foreground">No listed roles right now.</li>}
       </ul>
+      {listing.data && <AdminPagination total={listing.data.total} page={page - 1} pageSize={20} itemLabel="jobs" onPageChange={(next) => setPage(next + 1)} hideNavigationWhenSinglePage />}
     </>
   );
 }

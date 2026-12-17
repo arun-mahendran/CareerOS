@@ -16,9 +16,10 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Company, FollowedCompany, Job, JobSkill, JobSource, Notification
+from app.models import Company, FollowedCompany, Job, JobSkill, JobSource, Notification, Skill
 from app.services.job_providers import PROVIDERS, VERIFIED_PUBLICATION_PROVIDERS, NormalizedJob, ProviderError
-from app.services.skill_service import get_or_create_skill
+from app.services.skill_service import category_for_skill, get_or_create_skill
+from app.services.job_skill_extraction import EXTRACTION_VERSION, extraction_fingerprint, extract_job_requirements
 from app.utils import utcnow
 
 log = logging.getLogger("careeros.sync")
@@ -94,6 +95,9 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
     existing = {j.external_id: j for j in db.scalars(select(Job).where(Job.source_id == source.id)).all()}
     seen: set[str] = set()
     new_jobs: list[Job] = []
+    skill_rows = db.scalars(select(Skill)).all()
+    skill_catalog = [skill.name for skill in skill_rows]
+    skills_by_name = {skill.name.casefold(): skill for skill in skill_rows}
     for n in listings:
         if n.external_id in seen:
             continue
@@ -129,6 +133,16 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
         job.missing_since = None
         if job.status != "ACTIVE" and job.status in ("EXPIRED",):
             job.status = "ACTIVE"
+        try:
+            fingerprint = extraction_fingerprint(job.description, job.requirements)
+            if (job.skill_extraction_fingerprint != fingerprint
+                    or job.skill_extraction_version != EXTRACTION_VERSION
+                    or job.skill_extraction_status in {"PENDING", "FAILED"}):
+                with db.begin_nested():
+                    _extract_job_skills(db, job, fingerprint, skill_catalog, skills_by_name)
+        except Exception:
+            log.exception("Skill extraction failed for job %s", job.id)
+            job.skill_extraction_status = "FAILED"
     # Reconcile: only after a successful fetch, and only after a grace period of continued absence.
     for ext, job in existing.items():
         if ext in seen or job.status != "ACTIVE":
@@ -143,6 +157,39 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
         db.refresh(job)
         r.notifications += notify_followers(db, job)
     return r
+
+
+def _extract_job_skills(db: Session, job: Job, fingerprint: str, catalog: list[str] | None = None,
+                        skill_cache: dict[str, Skill] | None = None) -> None:
+    skill_cache = skill_cache if skill_cache is not None else {s.name.casefold(): s for s in db.scalars(select(Skill)).all()}
+    catalog = catalog if catalog is not None else list(skill_cache)
+    description = "\n".join(filter(None, (job.description, job.requirements)))
+    extracted = extract_job_requirements(description, catalog)
+    by_name = {item.skill.casefold(): item for item in extracted}
+    current = {mapping.skill.name.casefold(): mapping for mapping in job.skills
+               if mapping.origin == "extracted"}
+    for key, mapping in current.items():
+        if key not in by_name:
+            job.skills.remove(mapping)
+            db.delete(mapping)
+    for key, item in by_name.items():
+        existing = next((mapping for mapping in job.skills if mapping.skill.name.casefold() == key), None)
+        if existing:
+            continue
+        skill = skill_cache.get(key)
+        if skill is None:
+            skill = get_or_create_skill(db, item.skill, category_for_skill(item.skill))
+            skill_cache[key] = skill
+        job.skills.append(JobSkill(
+            skill=skill,
+            required_level=item.level or 0,
+            importance=item.importance,
+            origin="extracted",
+        ))
+    job.skill_extraction_fingerprint = fingerprint
+    job.skill_extraction_version = EXTRACTION_VERSION
+    job.skill_extracted_at = utcnow()
+    job.skill_extraction_status = "ANALYZED" if extracted else "INSUFFICIENT"
 
 
 def _aware(d: datetime) -> datetime:

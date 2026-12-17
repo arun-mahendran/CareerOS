@@ -19,8 +19,9 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import get_current_user
-from app.models import Company, FollowedCompany, Job, JobSource, Notification, User
+from app.models import Company, FollowedCompany, Job, JobSkill, JobSource, Notification, Skill, User
 from app.routers.jobs import router as jobs_router
+from app.routers.companies import router as companies_router
 from app.services import job_providers, job_service, job_sources
 from app.services.job_providers import NormalizedJob, ProviderError
 from app.utils import utcnow
@@ -48,7 +49,7 @@ ASHBY = {"jobs": [{"id": "z1", "title": "SRE", "jobUrl": "https://jobs.ashbyhq.c
 
 
 def nj(ext, title="Role", **kw):
-    return NormalizedJob(external_id=ext, title=title, description="d", official_url=f"https://x/{ext}",
+    return NormalizedJob(external_id=ext, title=title, description=kw.pop("description", "d"), official_url=f"https://x/{ext}",
                          apply_url=f"https://x/{ext}/apply", **kw)
 
 
@@ -136,6 +137,35 @@ def test_changed_job_counts_as_updated(ctx, monkeypatch):
     assert ctx.db.scalar(select(Job.title)) == "Senior Role"
 
 
+def test_sync_extracts_requirement_skills_idempotently_and_preserves_manual_mappings(ctx, monkeypatch):
+    description = """Requirements:
+- Strong experience with Python and SQL.
+Preferred skills:
+- AWS is nice to have.
+Responsibilities:
+- Build products and communicate with teams.
+"""
+    patch_fetch(monkeypatch, [nj("extract-1", "Engineer", description=description)])
+    job_sources.run_sync(ctx.db, ctx.src)
+    job = ctx.db.scalar(select(Job).where(Job.external_id == "extract-1"))
+    assert job is not None and job.skill_extraction_status == "ANALYZED"
+    extracted = {row.skill.name: row for row in job.skills}
+    assert set(extracted) == {"Python", "SQL", "AWS"}
+    assert extracted["Python"].importance == "REQUIRED" and extracted["Python"].required_level == 0
+    assert extracted["AWS"].importance == "PREFERRED" and extracted["AWS"].required_level == 0
+    manual = Skill(name="Manual-only", category="Core")
+    ctx.db.add(manual)
+    ctx.db.flush()
+    job.skills.append(JobSkill(skill=manual, origin="manual", required_level=0, importance="UNSPECIFIED"))
+    ctx.db.commit()
+    job_sources.run_sync(ctx.db, ctx.src)
+    assert len(job.skills) == 4
+    patch_fetch(monkeypatch, [nj("extract-1", "Engineer", description="Requirements:\\n- Java experience required.")])
+    job_sources.run_sync(ctx.db, ctx.src)
+    assert {row.skill.name for row in job.skills if row.origin == "extracted"} == {"Java"}
+    assert any(row.skill.name == "Manual-only" and row.origin == "manual" for row in job.skills)
+
+
 def test_failure_keeps_existing_jobs(ctx, monkeypatch):
     patch_fetch(monkeypatch, [nj("1")])
     job_sources.run_sync(ctx.db, ctx.src)
@@ -217,6 +247,77 @@ def test_api_filters_sort_pagination_and_demo_hidden(ctx, monkeypatch):
     p2 = c.get("/jobs", params={"page": 2, "page_size": 1}).json()
     assert p2["total"] == 2 and [i["title"] for i in p2["items"]] == ["Backend Engineer"]
     assert c.get("/jobs", params={"include_demo": True}).json()["total"] == 2  # legacy demo rows can never be requested
+
+
+def test_company_directory_and_intelligence_use_eligible_jobs(ctx):
+    now = utcnow()
+    ctx.co.industry = "Technology"
+    ctx.co.headquarters = "Pune"
+    for i in range(13):
+        ctx.db.add(Company(slug=f"company-{i:02}", name=f"Company {i:02}"))
+    lever = JobSource(key="lever-acme", name="Lever", kind="ATS", provider="lever",
+                      company_id=ctx.co.id, enabled=True)
+    disabled = JobSource(key="disabled-acme", name="Disabled", kind="ATS", provider="ashby",
+                         company_id=ctx.co.id, enabled=False)
+    ctx.db.add_all([lever, disabled])
+    ctx.db.flush()
+    for source, external_id, title, mode, employment in (
+        (ctx.src, "gh", "Backend Engineer", "Remote", "Full-time"),
+        (lever, "lever", "Designer", "Not specified", None),
+        (disabled, "hidden", "Hidden job", "Hybrid", "Contract"),
+    ):
+        ctx.db.add(Job(slug=external_id, company_id=ctx.co.id, source_id=source.id,
+                       external_id=external_id, title=title, location="Pune", work_mode=mode,
+                       level="Not specified", department="Engineering", employment_type=employment,
+                       description="", official_url="https://example.test/job", apply_url="https://example.test/apply",
+                       posted_at=now, posted_at_known=True, first_seen_at=now))
+    analyzed_job = ctx.db.scalar(select(Job).where(Job.external_id == "gh"))
+    analyzed_job.skill_extraction_status = "ANALYZED"
+    analyzed_job.skill_extraction_fingerprint = "a" * 64
+    analyzed_job.skill_extraction_version = job_sources.EXTRACTION_VERSION
+    python_skill = Skill(name="Python", category="Languages")
+    ctx.db.add(python_skill)
+    ctx.db.flush()
+    analyzed_job.skills.append(JobSkill(skill=python_skill, origin="extracted", required_level=0, importance="REQUIRED"))
+    ctx.db.scalar(select(Job).where(Job.external_id == "lever")).skill_extraction_status = "INSUFFICIENT"
+    ctx.db.commit()
+    app = FastAPI()
+    app.include_router(companies_router)
+    app.dependency_overrides[get_db] = lambda: ctx.db
+    app.dependency_overrides[get_current_user] = lambda: ctx.users[0]
+    client = TestClient(app)
+    first = client.get("/companies/page").json()
+    assert first["total"] == 14 and len(first["items"]) == 12
+    assert len(client.get("/companies/page", params={"page": 2}).json()["items"]) == 2
+    assert client.get("/companies/page", params={"q": "Backend"}).json()["total"] == 1
+    assert client.get("/companies/page", params={"industry": "Technology", "location": "Pune"}).json()["total"] == 1
+    assert client.get("/companies/page", params={"hiring_now": True}).json()["total"] == 1
+    assert client.get("/companies/page", params={"following": True}).json()["total"] == 1
+    assert client.get("/companies/page", params={"page": 3}).json()["items"] == []
+    assert client.get("/companies/page", params={"page": 0}).status_code == 422
+    demand = client.get(f"/companies/{ctx.co.id}/skill-demand").json()
+    assert demand["eligible_jobs"] == 2 and demand["analyzed_jobs"] == 1
+    assert demand["insufficient_jobs"] == 1 and demand["awaiting_jobs"] == 0
+    assert demand["extraction_coverage_percent"] == 50.0
+    assert demand["items"][0]["skill"] == "Python" and demand["items"][0]["demand_percent"] == 100.0
+    assert client.get(f"/companies/{ctx.co.id}/skill-demand", params={"department": "Engineering"}).json()["analyzed_jobs"] == 1
+    insight = client.get(f"/companies/{ctx.co.id}/intelligence").json()
+    assert insight["open_positions"] == 2 and insight["recently_posted"] == 1
+    assert insight["verified_posting_coverage"] == 1
+    assert insight["departments"]["total"] == 2
+    assert insight["work_arrangements"]["known"] == 1
+    assert {row["name"] for row in insight["work_arrangements"]["items"]} == {"Remote", "Unknown"}
+    assert insight["employment_types"]["known"] == 1
+    jobs = client.get(f"/companies/{ctx.co.id}/jobs", params={"page_size": 1, "page": 2}).json()
+    assert jobs["total"] == 2 and len(jobs["items"]) == 1
+    assert client.get(f"/companies/{ctx.co.id}/jobs", params={"skill": "Python"}).json()["total"] == 1
+    assert client.get(f"/companies/{ctx.co.id}/jobs", params={"q": "Backend"}).json()["total"] == 1
+    assert client.get(f"/companies/{ctx.co.id}/jobs", params={"q": "no matching role"}).json()["total"] == 0
+    assert client.get("/companies/does-not-exist/intelligence").status_code == 404
+    unauthenticated = FastAPI()
+    unauthenticated.include_router(companies_router)
+    unauthenticated.dependency_overrides[get_db] = lambda: ctx.db
+    assert TestClient(unauthenticated).get("/companies/page").status_code == 401
 
 
 def test_date_posted_ranges_require_verified_dates_and_filter_before_pagination(ctx, monkeypatch):

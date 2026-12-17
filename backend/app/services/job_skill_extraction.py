@@ -7,6 +7,7 @@ never used to invent requirements.
 from __future__ import annotations
 
 import re
+import hashlib
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -162,6 +163,15 @@ def extract_job_requirements(description: str, catalog_names: list[str] | None =
     return list(found.values())
 
 
+EXTRACTION_VERSION = 1
+
+
+def extraction_fingerprint(description: str | None, requirements: str | None = None) -> str:
+    """Hash only employer requirement text, not unrelated listing metadata."""
+    text = "\n".join(part.strip() for part in (description, requirements) if part and part.strip())
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def extract_mentioned_skill_names(description: str, catalog_names: list[str] | None = None) -> set[str]:
     """Known skill names evidenced anywhere in a description, for Gemini grounding validation."""
     text = (description or "")[:30000]
@@ -179,11 +189,18 @@ def extract_mentioned_skill_names(description: str, catalog_names: list[str] | N
     return result
 
 
-def category_for_skill(name: str) -> str:
-    key = name.casefold()
+def canonical_skill_category(name: str) -> str | None:
+    key = name.strip().casefold()
     for definition in SKILLS:
         if key == definition.name.casefold() or key in {alias.casefold() for alias in definition.aliases}:
             return definition.category
+    return None
+
+
+def category_for_skill(name: str) -> str:
+    category = canonical_skill_category(name)
+    if category is not None:
+        return category
     return "Core"
 
 

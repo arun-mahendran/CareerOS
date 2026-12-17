@@ -7,6 +7,7 @@ from app.models import Job, Skill, SkillGap, SkillGapItem, UserSkill
 from app.models.workspace import SkillRating
 from app.services.job_skill_extraction import (
     JobRequirement,
+    canonical_skill_category,
     category_for_skill,
     extract_job_requirements,
 )
@@ -147,7 +148,10 @@ def analyze(db: Session, user_id: str, target_type: str, target_role: str | None
         }
     else:
         tpl = ROLE_TEMPLATES.get(target_role or "", ROLE_TEMPLATES["Frontend Engineer"])
-        reqs = [(get_or_create_skill(db, n, c), lvl, imp) for n, (lvl, imp, c) in tpl.items()]
+        reqs = [
+            (get_or_create_skill(db, n, canonical_skill_category(n) or c), lvl, imp)
+            for n, (lvl, imp, c) in tpl.items()
+        ]
 
     if target_type == "JOB" and not reqs:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,

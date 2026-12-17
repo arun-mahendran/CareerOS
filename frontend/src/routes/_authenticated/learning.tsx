@@ -15,6 +15,9 @@ import { LIBRARY, LIBRARY_TABS, resourceProgressQuery, updateResource, type LibR
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/learning")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search["skill"] === "string" ? { skill: search["skill"].slice(0, 80) } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Learning hub — CareerOS" },
@@ -34,16 +37,23 @@ type Rec = { r: LibResource; why: string };
 function Learning() {
   const qc = useQueryClient();
   const profile = useQuery(profileQuery);
+  const { skill: selectedSkill } = Route.useSearch();
   const skillsQ = useQuery(userSkillsQuery);
   const roadmapQ = useQuery(roadmapProgressQuery);
   const logsQ = useQuery(studyLogsQuery);
   const progQ = useQuery(resourceProgressQuery);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(selectedSkill ?? "");
   const [tab, setTab] = useState("All");
   const [view, setView] = useState<"all" | "saved" | "completed">("all");
   const [page, setPage] = useState(0);
   const [openUrl, setOpenUrl] = useState<string | null>(null);
   const updateSearch = (value: string) => { setQ(value); setPage(0); };
+  useEffect(() => {
+    if (selectedSkill) {
+      setQ(selectedSkill);
+      setPage(0);
+    }
+  }, [selectedSkill]);
   const selectCategory = (value: string) => { setTab(value); setPage(0); };
   const selectView = (value: "all" | "saved" | "completed") => { setView(value); setPage(0); };
 
