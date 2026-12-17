@@ -185,7 +185,7 @@ function Skills() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4 animate-rise">
         <div>
           <p className="eyebrow">Career intelligence</p>
-          <h1 className="mt-2 text-2xl font-bold md:text-3xl">Your Skill Gap Analysis</h1>
+          <h1 className="mt-2 text-2xl font-bold md:text-3xl">Skill Gap Analysis</h1>
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">{mode === "job"
             ? "Compare your skills with requirements extracted from this listing. Coverage reflects identified skills; proficiency alignment appears only where the employer states a target."
             : "Compare your current skills with your target role, identify your highest-priority gaps, and plan what to learn next."}</p>
@@ -215,7 +215,7 @@ function Skills() {
             <button onClick={() => premium ? (job ? nav({ search: { job: job.id } }) : openJobPicker()) : setUpgradeOpen(true)}
               aria-pressed={mode === "job"} aria-label="Job-Specific Analysis, Premium" className={cn("flex items-center gap-3 rounded-xl border p-3 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4", mode === "job" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-primary/20 bg-primary/[0.025] hover:border-primary/50")}>
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Briefcase className="size-5" /></div>
-              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">Job-Specific Analysis</h2><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">PREMIUM</span></div><p className="mt-0.5 text-xs text-muted-foreground">Compare against one employer listing.</p></div>
+              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">Job-Specific Analysis</h2><span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300/70 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300"><Sparkles className="size-2.5" />PREMIUM</span></div><p className="mt-0.5 text-xs text-muted-foreground">Compare against one employer listing.</p></div>
               {!premium ? <LockKeyhole className="size-4 shrink-0 text-muted-foreground" /> : mode === "job" && <Check className="size-4 shrink-0 text-primary" />}
             </button>
           </section>
