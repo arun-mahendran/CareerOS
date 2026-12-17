@@ -1,6 +1,8 @@
 from datetime import timedelta
 from typing import Annotated
 
+import hashlib
+
 import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,15 +15,42 @@ from app.utils import utcnow
 
 bearer = HTTPBearer(auto_error=False)
 
+PASSWORD_HASH_PREFIX = "careeros-bcrypt-sha256-v1$"
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 128
+
+
+def validate_password(password: str) -> str:
+    """Validate the CareerOS password policy without including the value in errors."""
+    if len(password) < PASSWORD_MIN_LENGTH:
+        raise ValueError("Password must be at least 8 characters long")
+    if len(password) > PASSWORD_MAX_LENGTH:
+        raise ValueError("Password must be no more than 128 characters long")
+    if not any(character.isupper() for character in password):
+        raise ValueError("Password must contain at least one uppercase letter")
+    if not any(not character.isalnum() and not character.isspace() for character in password):
+        raise ValueError("Password must contain at least one special character")
+    return password
+
+
+def _password_digest(password: str) -> bytes:
+    # bcrypt only considers the first 72 bytes. A fixed-size digest preserves the
+    # complete supported 128-character password without changing existing hashes.
+    return hashlib.sha256(b"CareerOS password v1\0" + password.encode("utf-8")).digest()
+
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    encoded = bcrypt.hashpw(_password_digest(password), bcrypt.gensalt()).decode()
+    return PASSWORD_HASH_PREFIX + encoded
 
 
 def verify_password(password: str, hashed: str) -> bool:
     try:
-        return bcrypt.checkpw(password.encode(), hashed.encode())
-    except ValueError:
+        if hashed.startswith(PASSWORD_HASH_PREFIX):
+            return bcrypt.checkpw(_password_digest(password), hashed[len(PASSWORD_HASH_PREFIX):].encode())
+        # Continue accepting hashes created before the versioned pre-hash scheme.
+        return bcrypt.checkpw(password.encode("utf-8"), hashed.encode())
+    except (ValueError, TypeError):
         return False
 
 

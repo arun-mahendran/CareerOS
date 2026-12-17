@@ -6,6 +6,8 @@ import { ApiError } from "@/services/api";
 import { Logo } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { AuthJourney } from "@/components/auth-journey";
+import { PasswordRequirements } from "@/components/password-requirements";
+import { getPasswordRequirements, PASSWORD_MAX_LENGTH } from "@/lib/password-policy";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 
 export const Route = createFileRoute("/auth")({
@@ -35,6 +37,7 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const passwordPolicy = getPasswordRequirements(password);
 
   useEffect(() => {
     const go = async () => {
@@ -56,6 +59,7 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "up" && !passwordPolicy.valid) return;
     setBusy(true);
     try {
       if (mode === "in") {
@@ -81,7 +85,7 @@ function AuthPage() {
   const input = "auth-input";
 
   return (
-    <div className="auth-page">
+    <div className={`auth-page ${mode === "up" ? "auth-registration" : ""}`}>
       <header className="auth-header">
         <Logo />
         <Button asChild variant="ghost" className="auth-home-link">
@@ -93,7 +97,7 @@ function AuthPage() {
       </header>
       <main className="auth-layout">
         <AuthJourney />
-        <section className="auth-form-panel" aria-labelledby="auth-heading">
+        <section className={`auth-form-panel ${mode === "up" ? "auth-registration-card" : ""}`} aria-labelledby="auth-heading">
           <h2 id="auth-heading" className="text-[28px] font-bold leading-tight">
             {mode === "in" ? "Sign in to CareerOS" : mode === "up" ? "Create your workspace" : "Reset password"}
           </h2>
@@ -117,7 +121,11 @@ function AuthPage() {
             {mode === "up" && <div><label htmlFor="auth-name" className="auth-label">Full name</label><input id="auth-name" className={input} autoComplete="name" placeholder="Your full name" value={name} onChange={(e) => setName(e.target.value)} required /></div>}
             <div><label htmlFor="auth-email" className="auth-label">Email address</label><div className="auth-input-wrap"><Mail /><input id="auth-email" className={input} type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></div></div>
             {mode !== "forgot" && (
-              <div><label htmlFor="auth-password" className="auth-label">Password</label><div className="auth-input-wrap"><LockKeyhole /><input id="auth-password" className={input} type={showPassword ? "text" : "password"} autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder="Enter your password" minLength={mode === "up" ? 8 : 6} value={password} onChange={(e) => setPassword(e.target.value)} required /><Button type="button" variant="ghost" size="icon" className="auth-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} title={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff /> : <Eye />}</Button></div></div>
+              <div>
+                <label htmlFor="auth-password" className="auth-label">Password</label>
+                <div className="auth-input-wrap"><LockKeyhole /><input id="auth-password" className={input} type={showPassword ? "text" : "password"} autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder="Enter your password" minLength={mode === "up" ? 8 : 6} maxLength={mode === "up" ? PASSWORD_MAX_LENGTH : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required /><Button type="button" variant="ghost" size="icon" className="auth-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} title={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff /> : <Eye />}</Button></div>
+                {mode === "up" && <PasswordRequirements password={password} />}
+              </div>
             )}
             {mode === "in" && (
               <div className="auth-options">
@@ -139,7 +147,7 @@ function AuthPage() {
                 </Button>
               </div>
             )}
-            <Button disabled={busy} className="auth-submit h-12 w-full rounded-xl text-base" type="submit">
+            <Button disabled={busy || (mode === "up" && !passwordPolicy.valid)} className="auth-submit h-12 w-full rounded-xl text-base" type="submit">
               {busy ? "One moment…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : "Send reset link"}
               {!busy && <ArrowRight />}
             </Button>

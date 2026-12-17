@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import (
-    create_access_token, create_refresh_token, decode_token, hash_password, verify_password,
+    create_access_token, create_refresh_token, decode_token, hash_password, validate_password, verify_password,
 )
 from app.models import ConnectedAccount, Notification, OAuthLoginCode, PasswordResetToken, Profile, Role, Subscription, User
 from app.services.maintenance_service import require_auth_allowed
@@ -57,6 +57,10 @@ def _new_candidate(db: Session, email: str, name: str, password_hash: str, avata
 
 
 def register(db: Session, name: str, email: str, password: str) -> dict:
+    try:
+        validate_password(password)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     require_auth_allowed(db, Role.CANDIDATE)
     email = email.lower().strip()
     if db.scalar(select(User).where(User.email == email)):
@@ -176,6 +180,10 @@ def forgot_password(db: Session, email: str) -> None:
 
 
 def reset_password(db: Session, token: str, password: str) -> None:
+    try:
+        validate_password(password)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == _sha(token)))
     if not row or row.used_at or row.expires_at < utcnow():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is invalid or has expired. Request a new one.")

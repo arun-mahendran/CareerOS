@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
 from app.routers import DB, CurrentUser
-from app.schemas.auth import LoginIn, RefreshIn, RegisterIn, TokenOut
+from app.schemas.auth import LoginIn, Password, RefreshIn, RegisterIn, TokenOut
 from app.services import auth_service
 from app.services.maintenance_service import MaintenanceModeHTTPException
 
@@ -44,7 +44,7 @@ class ForgotIn(BaseModel):
 
 class ResetIn(BaseModel):
     token: str = Field(min_length=20, max_length=200)
-    password: str = Field(min_length=8, max_length=128)
+    password: Password
 
 
 class CodeIn(BaseModel):

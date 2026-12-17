@@ -349,6 +349,24 @@
 .auth-intro { font-size: 20px; color: var(--muted-foreground); margin-top: 20px; }
 .auth-form-panel { background: color-mix(in oklab, var(--card) 94%, transparent); border: 1px solid var(--border); border-radius: 20px; padding: 26px 30px 24px; box-shadow: var(--auth-panel-shadow); }
 .auth-form-panel h2 { letter-spacing: -.025em; }
+.auth-registration .auth-layout { padding-top: 0; }
+.auth-registration .auth-form-panel { padding: 18px 24px; }
+.auth-registration .auth-form-panel h2 { font-size: 26px; }
+.auth-registration .auth-form-panel > p { margin-top: 4px; font-size: 14px; }
+.auth-registration .auth-google { height: 42px; margin-top: 12px; }
+.auth-registration .auth-google + div { margin-block: 8px; }
+.auth-registration .auth-form-panel form { display: grid; gap: 8px; margin-top: 8px; }
+.auth-registration .auth-form-panel form > * { margin-block: 0; }
+.auth-registration .auth-form-panel .auth-label { margin-bottom: 4px; font-size: 13px; }
+.auth-registration .auth-input { height: 42px; }
+.auth-registration .auth-input-wrap > svg { top: 12px; }
+.auth-registration .auth-password-toggle { top: 2px; }
+.auth-registration .password-requirements { margin-top: 4px; gap: 4px; }
+.auth-registration .password-requirements ul { row-gap: 2px; }
+.auth-registration .password-requirements > div { gap: 6px; }
+.auth-registration .password-requirements > div > div > span { height: 3px; }
+.auth-registration .auth-submit { height: 44px; margin-top: 0 !important; }
+.auth-registration .auth-form-panel > div:last-child { margin-top: 12px; padding-top: 12px; }
 .auth-google { background: var(--card); box-shadow: var(--shadow-soft); border-color: var(--input); color: var(--foreground); }
 .google-mark { width: 22px !important; height: 22px !important; }
 .google-blue { fill: var(--google-blue); }.google-green { fill: var(--google-green); }.google-yellow { fill: var(--google-yellow); }.google-red { fill: var(--google-red); }
