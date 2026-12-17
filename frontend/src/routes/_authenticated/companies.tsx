@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Briefcase, Building2, Check, ExternalLink, Globe, Plus, Search, X } from "lucide-react";
+import { BarChart3, Briefcase, Building2, Check, ExternalLink, Globe, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
 import { PageHeader } from "@/components/app-shell";
@@ -15,7 +15,7 @@ import { ALL, EMPTY_FILTERS, hasActiveFilters, initials, type DirectoryFilters }
 import { USE_API, companyDirectory } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
-const DESC = "Discover companies, explore open positions, and follow organizations you want to work for.";
+const DESC = "Explore companies, uncover hiring trends and skill demand, and discover your next opportunity.";
 
 export const Route = createFileRoute("/_authenticated/companies")({
   head: () => ({ meta: [{ title: "Explore companies — CareerOS" }, { name: "description", content: DESC }, { property: "og:title", content: "Explore companies — CareerOS" }, { property: "og:description", content: DESC }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
@@ -196,13 +196,20 @@ export function FollowButton({ c }: { c: Company }) {
 }
 
 function CompanyCard({ c, onViewJobs }: { c: Company; onViewJobs: () => void }) {
-  const link = c.careers || c.website;
   return (
     <article className="lift flex h-full flex-col rounded-2xl border bg-card p-5 shadow-soft transition-colors hover:border-primary/30">
       <div className="flex items-center gap-3">
         <Logo c={c} />
         <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
-          <h2 className="break-words font-semibold leading-tight">{c.name}</h2>
+          <h2 className="break-words font-semibold leading-tight">
+            <Link
+              to="/companies/$companyId"
+              params={{ companyId: c.slug || c.id }}
+              className="rounded-sm transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {c.name}
+            </Link>
+          </h2>
           {c.industry && c.industry !== "Not specified" && <p className="mt-0.5 truncate text-xs text-muted-foreground">{c.industry}</p>}
         </div>
         <FollowButton c={c} />
@@ -212,16 +219,25 @@ function CompanyCard({ c, onViewJobs }: { c: Company; onViewJobs: () => void }) 
           <Briefcase className="size-3.5" />{c.activeJobs > 0 ? plural(c.activeJobs, "open position") : "No open positions"}
         </span>
       </div>
-      <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3">
-        <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={onViewJobs} disabled={c.activeJobs === 0}
-          className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
-          View jobs
-        </button><Link to="/companies/$companyId" params={{ companyId: c.slug || c.id }} className="inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View insights</Link></div>
-        {link && (
-          <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground hover:text-primary">
-            {c.careers ? "Careers page" : "Website"}<ExternalLink className="size-3 shrink-0" />
-          </a>
-        )}
+      <div className="mt-auto border-t pt-3">
+        <div className="grid w-full grid-cols-2 gap-2">
+          <Link
+            to="/companies/$companyId"
+            params={{ companyId: c.slug || c.id }}
+            className="inline-flex h-8 w-full min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <BarChart3 className="size-3.5 shrink-0" />
+            View insights
+          </Link>
+          <button
+            type="button"
+            onClick={onViewJobs}
+            disabled={c.activeJobs === 0}
+            className="inline-flex h-8 w-full min-w-0 items-center justify-center whitespace-nowrap rounded-md border border-border px-2.5 text-xs font-medium transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+          >
+            View jobs
+          </button>
+        </div>
       </div>
     </article>
   );
