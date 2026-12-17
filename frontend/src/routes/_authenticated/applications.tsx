@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
-import { AlertCircle, ArrowRight, BellRing, Briefcase, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Compass, ExternalLink, FileText, Info, KanbanSquare, List, MessagesSquare, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, Trophy, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BellRing, Briefcase, CalendarDays, Check, CheckCircle2, Compass, ExternalLink, FileText, Info, KanbanSquare, List, MessagesSquare, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, Trophy, X } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { CompanyMark } from "@/components/brand";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +17,7 @@ import { applicationsQuery, countPendingFollowUps, createApplication, deleteAppl
 import { listPendingFollowUps, type PendingFollowUp } from "@/lib/application-follow-ups";
 import { calendarEvents, type CalendarEventInput, type CalendarEventRecord } from "@/services/backend";
 import { cn } from "@/lib/utils";
+import { AdminPagination } from "@/components/admin/ui";
 
 export const Route = createFileRoute("/_authenticated/applications")({
   head: () => ({ meta: [{ title: "My applications — CareerOS" }, { name: "description", content: "Organize your job search, track each application's stage and stay on top of follow-ups." }, { property: "og:title", content: "My applications — CareerOS" }, { property: "og:description", content: "Organize your job search, track each application's stage and stay on top of follow-ups." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
@@ -27,6 +28,7 @@ const btn = "inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-
 const btnPrimary = "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50";
 const input = "w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:border-primary/40 focus:ring-2 focus:ring-ring/25";
 const sel = "rounded-lg border bg-background px-2.5 py-2 text-sm outline-none focus:ring-2 focus:ring-ring/25";
+const APPLICATIONS_PAGE_SIZE = 10;
 
 const STAGE_TONE: Record<Stage, string> = {
   saved: "bg-muted text-muted-foreground border-border",
@@ -80,9 +82,11 @@ function Applications() {
   const [activityForm, setActivityForm] = useState<{ app: Application; kind: "INTERVIEW" | "FOLLOW_UP"; event?: CalendarEventRecord } | null>(null);
   const [pendingFollowUpsOpen, setPendingFollowUpsOpen] = useState(false);
   const [f, setF] = useState({ q: "", status: "", location: "", type: "", added: "", sort: "updated" });
+  const [page, setPage] = useState(0);
 
   useEffect(() => { const v = localStorage.getItem("careeros_app_view"); if (v === "kanban" || v === "list") setView(v); }, []);
   const switchView = (v: "list" | "kanban") => { setView(v); localStorage.setItem("careeros_app_view", v); };
+  const updateFilters = (patch: Partial<typeof f>) => { setF((current) => ({ ...current, ...patch })); setPage(0); };
 
   const locations = useMemo(() => [...new Set(apps.map((a) => a.location).filter(Boolean))].sort(), [apps]);
   const filtered = useMemo(() => {
@@ -102,6 +106,9 @@ function Applications() {
       : [...out].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   }, [apps, f, activities]);
   const active = f.q || f.status || f.location || f.type || f.added;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / APPLICATIONS_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  useEffect(() => { if (page !== currentPage) setPage(currentPage); }, [page, currentPage]);
 
   const count = (s: Stage) => apps.filter((a) => a.status === s).length;
   const appActivities = (a: Application) => activities.filter((e) => e.application_id === a.id && e.activity_status === "scheduled");
@@ -195,14 +202,14 @@ function Applications() {
           <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5 shadow-soft">
             <label className="flex min-w-48 flex-1 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring/25">
               <Search className="size-4 text-muted-foreground" />
-              <input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search company or job title" className="w-full bg-transparent outline-none" />
+              <input value={f.q} onChange={(e) => updateFilters({ q: e.target.value })} placeholder="Search company or job title" className="w-full bg-transparent outline-none" />
             </label>
-            <select aria-label="Status" className={sel} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">All statuses</option>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select>
-            <select aria-label="Location" className={sel} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })}><option value="">All locations</option>{locations.map((l) => <option key={l}>{l}</option>)}</select>
-            <select aria-label="Job type" className={sel} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="">All job types</option>{JOB_TYPES.map((l) => <option key={l}>{l}</option>)}</select>
-            <select aria-label="Date added" className={sel} value={f.added} onChange={(e) => setF({ ...f, added: e.target.value })}><option value="">Any date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
-            <select aria-label="Sort" className={sel} value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })}><option value="updated">Recently updated</option><option value="follow">Follow-up date</option></select>
-            {active && <button className="inline-flex items-center gap-1 px-2 text-xs font-medium text-primary hover:underline" onClick={() => setF({ q: "", status: "", location: "", type: "", added: "", sort: f.sort })}><X className="size-3" /> Clear</button>}
+            <select aria-label="Status" className={sel} value={f.status} onChange={(e) => updateFilters({ status: e.target.value })}><option value="">All statuses</option>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select>
+            <select aria-label="Location" className={sel} value={f.location} onChange={(e) => updateFilters({ location: e.target.value })}><option value="">All locations</option>{locations.map((l) => <option key={l}>{l}</option>)}</select>
+            <select aria-label="Job type" className={sel} value={f.type} onChange={(e) => updateFilters({ type: e.target.value })}><option value="">All job types</option>{JOB_TYPES.map((l) => <option key={l}>{l}</option>)}</select>
+            <select aria-label="Date added" className={sel} value={f.added} onChange={(e) => updateFilters({ added: e.target.value })}><option value="">Any date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
+            <select aria-label="Sort" className={sel} value={f.sort} onChange={(e) => updateFilters({ sort: e.target.value })}><option value="updated">Recently updated</option><option value="follow">Follow-up date</option></select>
+            {active && <button className="inline-flex items-center gap-1 px-2 text-xs font-medium text-primary hover:underline" onClick={() => updateFilters({ q: "", status: "", location: "", type: "", added: "" })}><X className="size-3" /> Clear</button>}
             <div className="ml-auto flex rounded-lg border p-0.5">
               {([["list", List, "List"], ["kanban", KanbanSquare, "Kanban"]] as const).map(([v, Icon, label]) => (
                 <button key={v} onClick={() => switchView(v)} aria-pressed={view === v} className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs", view === v ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground")}><Icon className="size-3.5" /> {label}</button>
@@ -211,8 +218,11 @@ function Applications() {
           </div>
 
           {filtered.length === 0 ? (
-            <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">No applications match these filters.</div>
-          ) : view === "list" ? <ListView apps={filtered.map((a) => displayApps.find((x) => x.id === a.id) ?? a)} actions={actions} /> : <KanbanView apps={filtered.map((a) => displayApps.find((x) => x.id === a.id) ?? a)} actions={actions} />}
+            <>
+              <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">No applications match these filters.</div>
+              {view === "list" && <div className="rounded-xl border bg-card"><AdminPagination total={0} page={0} pageSize={APPLICATIONS_PAGE_SIZE} itemLabel="applications" onPageChange={setPage} hideNavigationWhenSinglePage /></div>}
+            </>
+          ) : view === "list" ? <ListView apps={filtered.map((a) => displayApps.find((x) => x.id === a.id) ?? a)} actions={actions} page={currentPage} onPageChange={setPage} /> : <KanbanView apps={filtered.map((a) => displayApps.find((x) => x.id === a.id) ?? a)} actions={actions} />}
 
           <p className="flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" /> CareerOS helps you organize your applications. Status information is based on your updates — employers confirm applications on their own portals.</p>
         </div>
@@ -280,12 +290,8 @@ function RowMenu({ a, actions }: { a: Application; actions: Actions }) {
   );
 }
 
-function ListView({ apps, actions }: { apps: Application[]; actions: Actions }) {
-  const size = 10;
-  const [page, setPage] = useState(1);
-  const pages = Math.max(1, Math.ceil(apps.length / size));
-  const cur = Math.min(page, pages);
-  const rows = apps.slice((cur - 1) * size, cur * size);
+function ListView({ apps, actions, page, onPageChange }: { apps: Application[]; actions: Actions; page: number; onPageChange: (page: number) => void }) {
+  const rows = apps.slice(page * APPLICATIONS_PAGE_SIZE, (page + 1) * APPLICATIONS_PAGE_SIZE);
   return (
     <section className="overflow-hidden rounded-xl border bg-card shadow-soft">
       <table className="hidden w-full table-fixed text-sm lg:table">
@@ -319,15 +325,7 @@ function ListView({ apps, actions }: { apps: Application[]; actions: Actions }) 
           </li>
         ))}
       </ul>
-      {pages > 1 && (
-        <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-muted-foreground">
-          <span>{apps.length} applications · page {cur} of {pages}</span>
-          <div className="flex gap-1">
-            <button aria-label="Previous page" disabled={cur <= 1} onClick={() => setPage(cur - 1)} className="rounded-md border p-1.5 hover:bg-muted disabled:opacity-40"><ChevronLeft className="size-3.5" /></button>
-            <button aria-label="Next page" disabled={cur >= pages} onClick={() => setPage(cur + 1)} className="rounded-md border p-1.5 hover:bg-muted disabled:opacity-40"><ChevronRight className="size-3.5" /></button>
-          </div>
-        </div>
-      )}
+      <AdminPagination total={apps.length} page={page} pageSize={APPLICATIONS_PAGE_SIZE} itemLabel="applications" onPageChange={onPageChange} hideNavigationWhenSinglePage />
     </section>
   );
 }

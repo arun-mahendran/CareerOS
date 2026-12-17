@@ -22,4 +22,17 @@ describe("AdminPagination", () => {
     expect(screen.getByText("Showing 11–15 of 15 companies")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
   });
+
+  it("keeps the result range while hiding navigation for a single page", () => {
+    render(<AdminPagination total={10} page={0} pageSize={10} itemLabel="applications" onPageChange={vi.fn()} hideNavigationWhenSinglePage />);
+    expect(screen.getByText(/Showing 1.*10 of 10 applications/)).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Applications pages" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
+  });
+
+  it("shows a zero result range without navigation", () => {
+    render(<AdminPagination total={0} page={0} pageSize={10} itemLabel="applications" onPageChange={vi.fn()} hideNavigationWhenSinglePage />);
+    expect(screen.getByText(/Showing 0.*0 of 0 applications/)).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
 });

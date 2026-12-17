@@ -192,6 +192,7 @@ export function AdminPagination({
   onPageChange,
   pageSizeOptions,
   onPageSizeChange,
+  hideNavigationWhenSinglePage = false,
 }: {
   total: number;
   page: number;
@@ -200,6 +201,7 @@ export function AdminPagination({
   onPageChange: (page: number) => void;
   pageSizeOptions?: number[];
   onPageSizeChange?: (size: number) => void;
+  hideNavigationWhenSinglePage?: boolean;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const { first, last } = adminResultRange(total, pageSize, page);
@@ -219,13 +221,13 @@ export function AdminPagination({
           </label>
         )}
       </div>
-      <nav aria-label={`${itemLabel[0]?.toUpperCase() ?? "R"}${itemLabel.slice(1)} pages`} className="flex items-center gap-1 self-end sm:self-auto">
+      {(!hideNavigationWhenSinglePage || pageCount > 1) && <nav aria-label={`${itemLabel[0]?.toUpperCase() ?? "R"}${itemLabel.slice(1)} pages`} className="flex items-center gap-1 self-end sm:self-auto">
         <button type="button" aria-label="Previous page" disabled={page <= 0} onClick={() => onPageChange(page - 1)} className={`${pageButton} border`}><ChevronLeft className="size-4" /></button>
         {pageEntries.map((entry) => typeof entry === "number" ? (
           <button key={entry} type="button" aria-label={`Page ${entry + 1}`} aria-current={page === entry ? "page" : undefined} onClick={() => onPageChange(entry)} className={`${pageButton} ${page === entry ? "bg-primary text-primary-foreground hover:bg-primary" : "text-foreground"}`}>{entry + 1}</button>
         ) : <span key={`ellipsis-${entry.ellipsisAfter}`} aria-hidden="true" className="grid size-8 place-items-center text-muted-foreground">…</span>)}
         <button type="button" aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => onPageChange(page + 1)} className={`${pageButton} border`}><ChevronRight className="size-4" /></button>
-      </nav>
+      </nav>}
     </div>
   );
 }

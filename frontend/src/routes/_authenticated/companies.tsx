@@ -1,16 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Briefcase, Building2, Check, ChevronLeft, ChevronRight, ExternalLink, Globe, MoreHorizontal, Plus, Search, X } from "lucide-react";
+import { Briefcase, Building2, Check, ExternalLink, Globe, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
 import { PageHeader } from "@/components/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { AdminPagination } from "@/components/admin/ui";
 import type { Company, Job } from "@/lib/data";
 import { jobCatalogQuery, type JobCatalog } from "@/lib/job-catalog";
-import { ALL, EMPTY_FILTERS, filterCompanies, filterOptions, hasActiveFilters, initials, jobsFor, paginateItems, paginationPages, type DirectoryFilters } from "@/lib/companies/directory";
+import { ALL, EMPTY_FILTERS, filterCompanies, filterOptions, hasActiveFilters, initials, jobsFor, paginateItems, type DirectoryFilters } from "@/lib/companies/directory";
 import { USE_API, companyDirectory } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
@@ -110,13 +111,12 @@ function Companies() {
       ) : (
         <>
           <section ref={resultsRef} aria-label="Company results" className="scroll-mt-4">
-            <p className="mb-3 text-xs text-muted-foreground" aria-live="polite">
-              Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, list.length)} of {companyCount(list.length)}
-            </p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {pageCompanies.map((c) => <CompanyCard key={c.id} c={c} onViewJobs={() => setOpenId(c.id)} />)}
             </div>
-            {pageCount > 1 && <CompanyPagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />}
+            <div className="mt-5">
+              <AdminPagination total={list.length} page={currentPage - 1} pageSize={PAGE_SIZE} itemLabel="companies" onPageChange={(nextPage) => setPage(nextPage + 1)} hideNavigationWhenSinglePage />
+            </div>
           </section>
         </>
       )}
@@ -127,30 +127,6 @@ function Companies() {
         </SheetContent>
       </Sheet>
     </>
-  );
-}
-
-function CompanyPagination({ page, pageCount, onPageChange }: { page: number; pageCount: number; onPageChange: (page: number) => void }) {
-  const pages = paginationPages(page, pageCount);
-  const buttonClass = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[13px] font-medium transition-colors after:absolute after:inset-[6px] after:rounded-lg after:transition-colors hover:after:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:text-muted-foreground/50 sm:size-8 sm:after:inset-0";
-
-  return (
-    <nav aria-label="Company results pages" className="mt-6 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
-      <button type="button" aria-label="Previous page" title="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className={buttonClass}>
-        <ChevronLeft aria-hidden="true" className="relative z-10 size-4" />
-      </button>
-      {pages.map((number, index) => number === null ? (
-        <span key={`ellipsis-${index}`} aria-hidden="true" className="grid size-8 shrink-0 place-items-center text-muted-foreground"><MoreHorizontal className="size-4" /></span>
-      ) : (
-        <button key={number} type="button" aria-label={`Go to page ${number}`} aria-current={number === page ? "page" : undefined}
-          onClick={() => onPageChange(number)} className={cn(buttonClass, number === page && "text-primary-foreground after:bg-primary hover:after:bg-primary")}>
-          <span className="relative z-10">{number}</span>
-        </button>
-      ))}
-      <button type="button" aria-label="Next page" title="Next page" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} className={buttonClass}>
-        <ChevronRight aria-hidden="true" className="relative z-10 size-4" />
-      </button>
-    </nav>
   );
 }
 
