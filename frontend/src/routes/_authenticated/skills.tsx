@@ -28,10 +28,10 @@ export const Route = createFileRoute("/_authenticated/skills")({
   validateSearch: (s: Record<string, unknown>): Search => (typeof s["job"] === "string" ? { job: s["job"] } : {}),
   head: () => ({
     meta: [
-      { title: "Skill gap analysis — CareerOS" },
-      { name: "description", content: "Compare your skills with your target role or a specific job and see what to focus on." },
+      { title: "Skill Gap Analysis — CareerOS" },
+      { name: "description", content: "Identify skill gaps and focus on what matters for your next role." },
       { property: "og:title", content: "Skill gap analysis — CareerOS" },
-      { property: "og:description", content: "Compare your skills with your target role or a specific job and see what to focus on." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }],
+      { property: "og:description", content: "Identify skill gaps and focus on what matters for your next role." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }],
   }),
   component: Skills,
 });
@@ -49,12 +49,12 @@ function useDebounced<T>(value: T, delay = 350) {
   return debounced;
 }
 
-const TONE: Record<Status, { text: string; bg: string; bar: string }> = {
-  on_target: { text: "text-success", bg: "bg-success/10", bar: "bg-success" },
-  improve: { text: "text-foreground", bg: "bg-warning/15", bar: "bg-warning" },
-  missing: { text: "text-destructive", bg: "bg-destructive/10", bar: "bg-destructive" },
-  skill_present: { text: "text-primary", bg: "bg-primary/10", bar: "bg-primary" },
-  not_assessed: { text: "text-muted-foreground", bg: "bg-muted", bar: "bg-muted-foreground/40" },
+const TONE: Record<Status, { text: string; bg: string }> = {
+  on_target: { text: "text-success", bg: "bg-success/10" },
+  improve: { text: "text-warning", bg: "bg-warning/15" },
+  missing: { text: "text-destructive", bg: "bg-destructive/10" },
+  skill_present: { text: "text-primary", bg: "bg-primary/10" },
+  not_assessed: { text: "text-muted-foreground", bg: "bg-muted" },
 };
 
 function Skills() {
@@ -128,14 +128,15 @@ function Skills() {
   const computedItems = useMemo(() => analyze(reqs, skillsQ.data ?? [], rm?.role, mode), [reqs, skillsQ.data, rm?.role, mode]);
   const items = mode === "job" && (!premium || !protectedAnalysis.data) ? [] : computedItems;
   const resultAvailable = mode === "role" || Boolean(job && premium && protectedAnalysis.data && reqs.length);
-  const hasProficiencyTargets = mode === "role" || items.some((item) => item.level !== null);
   const knownTargetItems = mode === "role" ? items : items.filter((item) => item.level !== null);
   const score = readiness(mode === "role" ? items : knownTargetItems);
   const skillsPresent = items.filter((item) => item.current !== undefined && item.current > 0).length;
   const limitedJobCoverage = mode === "job" && hasLimitedJobCoverage(items);
   const focus = items.filter((i) => i.priority > 0).sort((a, b) => b.priority - a.priority).slice(0, 3);
   const inRoadmap = new Set((prefsQ.data?.priority_skills ?? []).map((s) => s.toLowerCase()));
-  const lastUpdated = (skillsQ.data ?? []).reduce<string | null>((m, s) => (!m || s.updated_at > m ? s.updated_at : m), null);
+  const lastRoleAssessment = mode === "role"
+    ? items.reduce<string | null>((latest, item) => item.current !== undefined && item.updatedAt && (!latest || item.updatedAt > latest) ? item.updatedAt : latest, null)
+    : null;
 
   const add = useMutation({
     mutationFn: (skills: string[]) => addPrioritySkills(skills),
@@ -176,6 +177,8 @@ function Skills() {
   ];
   const open = items.find((i) => i.skill === openSkill) ?? null;
   const unassessed = count("not_assessed");
+  const roleRequiredSkills = items.filter((item) => item.importance === "Required");
+  const rolePreferredSkills = items.filter((item) => item.importance === "Preferred");
   const allStatusFilters: Status[] = ["on_target", "improve", "missing", "skill_present", "not_assessed"];
   const statusFilters = allStatusFilters.filter((status) => count(status) > 0);
 
@@ -186,9 +189,7 @@ function Skills() {
         <div>
           <p className="eyebrow">Career intelligence</p>
           <h1 className="mt-2 text-2xl font-bold md:text-3xl">Skill Gap Analysis</h1>
-          <p className="mt-2 max-w-xl text-sm text-muted-foreground">{mode === "job"
-            ? "Compare your skills with requirements extracted from this listing. Coverage reflects identified skills; proficiency alignment appears only where the employer states a target."
-            : "Compare your current skills with your target role, identify your highest-priority gaps, and plan what to learn next."}</p>
+          <p className="mt-2 max-w-xl text-sm text-muted-foreground">Identify skill gaps and focus on what matters for your next role.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button className={btn} onClick={() => setRoleOpen(true)}><Target className="size-3.5" /> Change target role</button>
@@ -207,13 +208,13 @@ function Skills() {
         <>
           <section className="mb-4 grid gap-3 sm:grid-cols-2" aria-label="Analysis mode">
             <button onClick={() => nav({ search: {} })} aria-pressed={mode === "role"}
-              className={cn("flex items-center gap-3 rounded-xl border p-3 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4", mode === "role" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-card hover:border-primary/40")}>
+              className={cn("flex h-full items-center gap-3 rounded-xl border p-3 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3.5", mode === "role" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-card hover:border-primary/40")}>
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Target className="size-5" /></div>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">General Role Analysis</h2><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">FREE</span></div><p className="mt-0.5 text-xs text-muted-foreground">Compare against your target role.</p></div>
               {mode === "role" && <Check className="size-4 shrink-0 text-primary" />}
             </button>
             <button onClick={() => premium ? (job ? nav({ search: { job: job.id } }) : openJobPicker()) : setUpgradeOpen(true)}
-              aria-pressed={mode === "job"} aria-label="Job-Specific Analysis, Premium" className={cn("flex items-center gap-3 rounded-xl border p-3 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4", mode === "job" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-primary/20 bg-primary/[0.025] hover:border-primary/50")}>
+              aria-pressed={mode === "job"} aria-label="Job-Specific Analysis, Premium" className={cn("flex h-full items-center gap-3 rounded-xl border p-3 text-left shadow-soft transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3.5", mode === "job" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-primary/20 bg-primary/[0.025] hover:border-primary/50")}>
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Briefcase className="size-5" /></div>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">Job-Specific Analysis</h2><span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300/70 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300"><Sparkles className="size-2.5" />PREMIUM</span></div><p className="mt-0.5 text-xs text-muted-foreground">Compare against one employer listing.</p></div>
               {!premium ? <LockKeyhole className="size-4 shrink-0 text-muted-foreground" /> : mode === "job" && <Check className="size-4 shrink-0 text-primary" />}
@@ -250,7 +251,7 @@ function Skills() {
           {/* Summary */}
           <section className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 animate-rise" aria-label="Analysis metrics">
             {mode === "role" ? <>
-              <SummaryCard label="Target role alignment" value={score === null ? "—" : `${score}%`} hint={score === null ? "Rate skills with a known target to compare." : "Weighted by requirement importance; not a hiring prediction."} />
+              <SummaryCard label="Target role alignment" value={score === null ? "—" : `${score}%`} hint={score === null ? "Rate skills with a known target to compare." : "Weighted fit indicator, not a hiring prediction."} progress={score} />
               <SummaryCard label="On target" value={`${count("on_target")}`} hint={`of ${items.length} role requirements`} tone="text-success" />
               <SummaryCard label="Needs improvement" value={`${count("improve")}`} hint="Below the role profile target." tone="text-warning" />
               <SummaryCard label="Missing" value={`${count("missing")}`} hint={unassessed ? `${unassessed} more not assessed.` : "Not demonstrated in your profile."} tone="text-destructive" />
@@ -278,17 +279,21 @@ function Skills() {
           )}
 
           {/* Target panel */}
-          {mode === "role" && <section className="mb-8 rounded-2xl border bg-card p-5 shadow-soft">
-            <div>
-              <p className="text-base font-semibold">{rm?.role}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Requirements source: {source}{lastUpdated ? ` · Your skills last updated ${new Date(lastUpdated).toLocaleDateString()}` : ""}</p>
+          {mode === "role" && <section className="mb-5 rounded-xl border bg-card p-4 shadow-soft" aria-label="Role requirements summary">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Selected career role</p>
+                <h2 className="mt-0.5 truncate text-xl font-semibold">{rm?.role}</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">Requirements source: {source}</p>
+              </div>
+              <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:gap-5">
+                <RoleMetric label="Skill requirements" value={items.length} />
+                <RoleMetric label="Last skill assessment" value={lastRoleAssessment ? new Date(lastRoleAssessment).toLocaleDateString() : "Not yet"} />
+              </div>
             </div>
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {items.map((i) => (
-                <span key={i.skill} className="rounded-full border px-2.5 py-0.5 text-xs">
-                  {i.skill} <span className="text-muted-foreground">· {levelName(i.level)} · {i.importance.toLowerCase()}</span>
-                </span>
-              ))}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <RoleSkillGroup label="Required skills" skills={roleRequiredSkills} tone="required" />
+              <RoleSkillGroup label="Preferred skills" skills={rolePreferredSkills} tone="preferred" />
             </div>
           </section>}
 
@@ -296,7 +301,7 @@ function Skills() {
           <section className="mb-5">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 className="text-lg font-semibold">Skills to focus on</h2>
+                <h2 className="text-[22px] font-bold leading-tight">Skills to focus on</h2>
                 <p className="text-xs text-muted-foreground">Prioritized by importance, gap size, and roadmap prerequisites.</p>
               </div>
               {focus.length > 0 && (
@@ -306,7 +311,7 @@ function Skills() {
             {focus.length ? (
               <div className="grid gap-3 md:grid-cols-3">
                 {focus.map((f, idx) => (
-                  <article key={f.skill} className="flex flex-col rounded-xl border bg-card p-4 shadow-soft transition hover:border-primary/30">
+                  <article key={f.skill} className="flex flex-col rounded-xl border bg-card p-3.5 shadow-soft transition hover:border-primary/30">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold tracking-widest text-muted-foreground">PRIORITY {idx + 1}</span>
                       <StatusPill s={f.status} />
@@ -336,11 +341,13 @@ function Skills() {
             )}
           </section>
 
-          {/* Categories */}
-          <section className="space-y-2.5">
+          {/* Skill breakdown */}
+          <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">All skills</h2>
-              {hasProficiencyTargets && <Legend />}
+              <div>
+                <h2 className="text-[22px] font-bold leading-tight">Skill breakdown</h2>
+                <p className="text-xs text-muted-foreground">Review proficiency, requirement and status for each skill.</p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex flex-wrap gap-1 rounded-lg border bg-card p-1" aria-label="Filter skills by status">
@@ -349,31 +356,32 @@ function Skills() {
               </div>
               <label className="relative ml-auto block w-full sm:w-64"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><input value={skillSearch} onChange={(e) => setSkillSearch(e.target.value)} placeholder="Search skills" aria-label="Search skills" className="h-9 w-full rounded-lg border bg-card pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" /></label>
             </div>
-            {visibleCats.map((c) => {
-              const rows = filteredItems.filter((i) => i.category === c);
-              const targeted = rows.filter((r) => r.level !== null);
-              const on = targeted.filter((r) => r.status === "on_target").length;
-              const present = rows.filter((r) => r.current !== undefined && r.current > 0).length;
-              const isC = collapsed[c] ?? false;
-              return (
-                <div key={c} className="rounded-2xl border bg-card shadow-soft">
-                  <button onClick={() => setCollapsed((x) => ({ ...x, [c]: !isC }))} className="flex w-full items-center gap-3 p-3.5 text-left" aria-expanded={!isC}>
-                    <div className="flex-1">
-                      <p className="text-sm font-semibold">{c}</p>
-                      <p className="text-xs text-muted-foreground">{rows.length} skill{rows.length !== 1 ? "s" : ""}{targeted.length ? ` · ${on} of ${targeted.length} proficiency targets met · ${present} present` : ` · ${present} skill${present === 1 ? "" : "s"} present`}</p>
-                    </div>
-                    {targeted.length > 0 && <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:block"><div className="h-full bg-success" style={{ width: `${(100 * on) / targeted.length}%` }} /></div>}
-                    <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !isC && "rotate-180")} />
-                  </button>
-                  {!isC && (
-                    <div className="divide-y border-t">
-                      {rows.map((r) => <SkillRow key={r.skill} r={r} onOpen={() => setOpenSkill(r.skill)} />)}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {!visibleCats.length && <div className="rounded-2xl border bg-card p-6 text-center text-sm text-muted-foreground">No skills match this filter. Try another status or search term.</div>}
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-soft">
+              {filteredItems.length ? <table className="w-full min-w-[760px] table-fixed border-separate border-spacing-0 text-left text-sm">
+                <colgroup><col className="w-[19%]" /><col className="w-[15%]" /><col className="w-[15%]" /><col className="w-[15%]" /><col className="w-[16%]" /><col className="w-[20%]" /></colgroup>
+                <thead className="bg-surface text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b">
+                    {["Skill", "Category", "Current proficiency", "Target proficiency", "Requirement", "Status"].map((heading) => <th key={heading} scope="col" className="px-3 py-2.5 font-medium sm:px-4">{heading}</th>)}
+                  </tr>
+                </thead>
+                {visibleCats.map((category, index) => {
+                  const rows = filteredItems.filter((item) => item.category === category);
+                  const isCollapsed = collapsed[category] ?? false;
+                  return <tbody key={category}>
+                    {index > 0 && <tr aria-hidden="true"><td colSpan={6} className="h-3.5 border-0 p-0" /></tr>}
+                    <tr>
+                      <th colSpan={6} scope="rowgroup" className={cn("rounded-t-xl border-x border-t bg-card p-0 text-left", isCollapsed && "rounded-b-xl border-b")}>
+                        <button type="button" onClick={() => setCollapsed((current) => ({ ...current, [category]: !isCollapsed }))} aria-expanded={!isCollapsed} className={cn("flex w-full items-center justify-between gap-3 px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4", isCollapsed ? "rounded-xl" : "rounded-t-xl")}>
+                          <span className="text-base font-semibold">{category}<span className="ml-2 text-xs font-normal text-muted-foreground">{rows.length} skill{rows.length === 1 ? "" : "s"}</span></span>
+                          <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !isCollapsed && "rotate-180")} />
+                        </button>
+                      </th>
+                    </tr>
+                    {!isCollapsed && rows.map((item, rowIndex) => <SkillTableRow key={item.skill} item={item} first={rowIndex === 0} last={rowIndex === rows.length - 1} onOpen={() => setOpenSkill(item.skill)} />)}
+                  </tbody>;
+                })}
+              </table> : <div className="p-6 text-center text-sm text-muted-foreground">No skills match this filter. Try another status or search term.</div>}
+            </div>
           </section>
 
           <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
@@ -424,18 +432,34 @@ function Skills() {
   );
 }
 
-function SummaryCard({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: string }) {
+function SummaryCard({ label, value, hint, tone, progress }: { label: string; value: string; hint: string; tone?: string; progress?: number | null }) {
   return (
-    <div className="rounded-xl border bg-card p-3 shadow-soft sm:p-3.5">
+    <div className="flex min-h-28 flex-col rounded-xl border bg-card p-3 shadow-soft sm:p-3.5">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className={cn("mt-1 font-display text-2xl font-bold tabular-nums", tone)}>{value}</p>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
+      <p className="mt-auto pt-1 text-[11px] leading-4 text-muted-foreground">{hint}</p>
+      {progress !== undefined && progress !== null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Target role alignment" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${progress}%` }} /></div>}
+    </div>
+  );
+}
+
+function RoleMetric({ label, value }: { label: string; value: string | number }) {
+  return <div className="min-w-0"><p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-0.5 truncate text-sm font-semibold tabular-nums">{value}</p></div>;
+}
+
+function RoleSkillGroup({ label, skills, tone }: { label: string; skills: Analyzed[]; tone: "required" | "preferred" }) {
+  return (
+    <div className="min-w-0 rounded-lg border bg-background p-3">
+      <h3 className="text-sm font-semibold">{label} <span className="tabular-nums text-muted-foreground">({skills.length})</span></h3>
+      {skills.length ? <ul className="mt-2 flex flex-wrap gap-1.5">
+        {skills.map((item) => <li key={item.skill} className={cn("max-w-full break-words rounded-full border px-2 py-1 text-[11px] leading-tight", tone === "required" ? "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/10 dark:text-indigo-300" : "border-border bg-muted text-muted-foreground")}>{item.skill}</li>)}
+      </ul> : <p className="mt-2 text-xs text-muted-foreground">No skills configured.</p>}
     </div>
   );
 }
 
 function StatusPill({ s }: { s: Status }) {
-  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", TONE[s].bg, TONE[s].text)}>{STATUS_LABEL[s]}</span>;
+  return <span className={cn("inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", TONE[s].bg, TONE[s].text)}>{STATUS_LABEL[s]}</span>;
 }
 
 function AddBtn({ added, busy, onAdd }: { skill: string; added: boolean; busy: boolean; onAdd: () => void }) {
@@ -444,44 +468,17 @@ function AddBtn({ added, busy, onAdd }: { skill: string; added: boolean; busy: b
     : <button className={cn(btnPrimary, "text-xs")} disabled={busy} onClick={onAdd}><Plus className="size-3.5" /> Add to roadmap</button>;
 }
 
-function Legend() {
+function SkillTableRow({ item, first, last, onOpen }: { item: Analyzed; first: boolean; last: boolean; onOpen: () => void }) {
+  const cell = cn("border-b border-border bg-card px-3 py-3 transition-colors group-hover:bg-muted/40 sm:px-4", first && "border-t");
   return (
-    <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-primary/60" /> Your level</span>
-      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 rounded bg-foreground" /> Target</span>
-    </div>
-  );
-}
-
-function LevelScale({ current, target, s }: { current?: number | undefined; target: number | null; s: Status }) {
-  // Five discrete steps so the bar never suggests more precision than the rating has.
-  return (
-    <div className="relative flex gap-1" aria-label={`Your level ${current !== undefined ? levelName(current) : "not assessed"}, target ${levelName(target)}`}>
-      {[1, 2, 3, 4].map((n) => (
-        <div key={n} className="relative h-2 flex-1">
-          <div className={cn("h-full rounded-full", current !== undefined && current >= n ? TONE[s].bar : "bg-muted")} />
-          {target !== null && n === target && <span className="absolute -top-1 -right-0.5 h-4 w-0.5 rounded bg-foreground" />}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SkillRow({ r, onOpen }: { r: Analyzed; onOpen: () => void }) {
-  return (
-    <button onClick={onOpen} className="grid w-full gap-x-4 gap-y-2 px-3 py-3 text-left transition hover:bg-muted/40 sm:grid-cols-[minmax(0,170px)_minmax(0,1fr)_auto] sm:items-center sm:px-4">
-      <div>
-        <p className="text-sm font-medium">{r.skill}</p>
-        <p className="text-[11px] text-muted-foreground">{r.importance}{r.source ? ` · ${SOURCE_LABEL[r.source]}` : ""}</p>
-      </div>
-      <div className="min-w-0">
-        {r.level !== null ? <>
-          <LevelScale current={r.current} target={r.level} s={r.status} />
-          <p className="mt-1.5 text-xs text-muted-foreground">Current: <span className="font-medium text-foreground">{r.current !== undefined ? levelName(r.current) : "Not assessed"}</span> · Target: <span className="font-medium text-foreground">{levelName(r.level)}</span><span className="hidden lg:inline"> · {r.action}</span></p>
-        </> : <p className="text-xs text-muted-foreground">Current: <span className="font-medium text-foreground">{r.current !== undefined ? levelName(r.current) : "Not assessed"}</span> · Proficiency target not specified</p>}
-      </div>
-      <StatusPill s={r.status} />
-    </button>
+    <tr className="group">
+      <td className={cn(cell, "border-l", last && "rounded-bl-xl")}><button type="button" onClick={onOpen} className="text-left text-sm font-medium hover:text-primary focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{item.skill}</button></td>
+      <td className={cn(cell, "text-xs text-muted-foreground")}>{item.category}</td>
+      <td className={cn(cell, "text-xs")}>{item.current !== undefined ? levelName(item.current) : <span className="text-muted-foreground">Not assessed</span>}</td>
+      <td className={cn(cell, "text-xs")}>{item.level !== null ? levelName(item.level) : <span className="text-muted-foreground">Not specified</span>}</td>
+      <td className={cell}><span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium", item.importance === "Required" ? "border-primary/20 bg-primary/5 text-primary" : item.importance === "Preferred" ? "border-muted bg-muted text-muted-foreground" : "border-border bg-background text-muted-foreground")}>{item.importance}</span></td>
+      <td className={cn(cell, "border-r", last && "rounded-br-xl")}><StatusPill s={item.status} /></td>
+    </tr>
   );
 }
 

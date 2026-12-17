@@ -24,6 +24,7 @@ let savedSkills: TestSkill[];
 let queryClient: QueryClient;
 let insufficientRequirements: boolean;
 let analysisResult: AnalysisResponse;
+let subscriptionPlan: "FREE" | "PREMIUM";
 
 const liveJob = {
   id: "job-1", slug: "mobile-engineer", title: "Mobile Engineer", company_id: "company-1", company: "Example Co",
@@ -46,6 +47,7 @@ beforeEach(() => {
   savedSkills = skills.map((skill) => ({ ...skill }));
   insufficientRequirements = false;
   analysisResult = analysis;
+  subscriptionPlan = "PREMIUM";
   calls.length = 0;
   auth.invalidate();
   tokens.set("test-access", "test-refresh");
@@ -59,7 +61,7 @@ beforeEach(() => {
     calls.push(`${method} ${path}`);
     if (path === "/auth/me") return Response.json({ id: "candidate-1", email: "test@example.test", full_name: "Test", role: "CANDIDATE", avatar_url: null, target_role: "Frontend Engineer", onboarded: true });
     if (path === "/system/maintenance") return Response.json({ enabled: false, message: null, estimated_return_at: null, support_email: null });
-    if (path === "/subscription/status") return Response.json({ plan: "PREMIUM", current_period_end: "2099-01-01T00:00:00Z" });
+    if (path === "/subscription/status") return Response.json({ plan: subscriptionPlan, current_period_end: "2099-01-01T00:00:00Z" });
     if (path === "/jobs/job-1") return Response.json(liveJob);
     if (path === "/companies") return Response.json([]);
     if (path === "/skill-gaps/analyze") return insufficientRequirements
@@ -99,13 +101,34 @@ function renderSkills(path = "/skills?job=job-1") {
 }
 
 describe("job-specific skills inventory", () => {
+  it("keeps job-specific analysis gated for free accounts", async () => {
+    subscriptionPlan = "FREE";
+    renderSkills();
+
+    const jobMode = await screen.findByRole("button", { name: "Job-Specific Analysis, Premium" });
+    expect(jobMode).toBeVisible();
+    fireEvent.click(jobMode);
+    expect(await screen.findByRole("heading", { name: "Unlock Job-Specific Analysis" })).toBeVisible();
+    expect(calls.some((call) => call === "POST /skill-gaps/analyze")).toBe(false);
+  });
+
   it("renders all extracted skills in backend-provided categories and filters/searches the same items", async () => {
     renderSkills();
 
+    expect(await screen.findByRole("heading", { name: "Skill Gap Analysis" })).toBeVisible();
+    expect(screen.getByText("Identify skill gaps and focus on what matters for your next role.")).toBeVisible();
     expect(await screen.findByRole("button", { name: "Skill present (1)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Not assessed (1)" })).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Target proficiency" })).toBeVisible();
     expect(screen.getByText("React")).toBeVisible();
     expect(screen.getByText("React Native")).toBeVisible();
+
+    const category = screen.getByRole("button", { name: "Frameworks 2 skills" });
+    expect(category).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(category);
+    expect(category).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "React" })).not.toBeInTheDocument();
+    fireEvent.click(category);
 
     fireEvent.click(screen.getByRole("button", { name: "Skill present (1)" }));
     expect(screen.getByText("React")).toBeVisible();
@@ -192,6 +215,16 @@ describe("job-specific skills inventory", () => {
   it("keeps role analysis available without a selected job", async () => {
     renderSkills("/skills");
     expect(await screen.findByText("Target role alignment")).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: "Target role alignment" })).toBeVisible();
+    const roleSummary = within(screen.getByRole("region", { name: "Role requirements summary" }));
+    expect(screen.getByText("Skill requirements")).toBeVisible();
+    expect(screen.getByText("Last skill assessment")).toBeVisible();
+    expect(roleSummary.getByRole("heading", { name: "Required skills (7)" })).toBeVisible();
+    expect(roleSummary.getByRole("heading", { name: "Preferred skills (2)" })).toBeVisible();
+    expect(roleSummary.getByText("React")).toBeVisible();
+    expect(roleSummary.getByText("System Design")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Skills to focus on" })).toHaveClass("text-[22px]", "font-bold");
+    expect(screen.getByRole("heading", { name: "Skill breakdown" })).toHaveClass("text-[22px]", "font-bold");
     expect(screen.getAllByText("Frontend Engineer").length).toBeGreaterThan(0);
     expect(calls.some((call) => call === "POST /skill-gaps/analyze")).toBe(false);
   });
