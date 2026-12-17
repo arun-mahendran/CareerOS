@@ -361,10 +361,12 @@
 .auth-registration .auth-input { height: 42px; }
 .auth-registration .auth-input-wrap > svg { top: 12px; }
 .auth-registration .auth-password-toggle { top: 2px; }
-.auth-registration .password-requirements { margin-top: 4px; gap: 4px; }
-.auth-registration .password-requirements ul { row-gap: 2px; }
-.auth-registration .password-requirements > div { gap: 6px; }
-.auth-registration .password-requirements > div > div > span { height: 3px; }
+.auth-registration .password-requirements { margin-top: 10px; }
+.auth-registration .password-requirements ul { row-gap: 6px; }
+.auth-registration .password-requirements li { line-height: 12px; }
+.auth-registration .password-requirements li > svg { width: 12px; height: 12px; }
+.auth-registration .password-strength { margin-top: 6px; }
+.auth-registration .password-strength > div > div > span { height: 3px; }
 .auth-registration .auth-submit { height: 44px; margin-top: 0 !important; }
 .auth-registration .auth-form-panel > div:last-child { margin-top: 12px; padding-top: 12px; }
 .auth-google { background: var(--card); box-shadow: var(--shadow-soft); border-color: var(--input); color: var(--foreground); }

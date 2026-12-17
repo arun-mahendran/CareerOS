@@ -39,4 +39,18 @@ describe("password requirements", () => {
     expect(screen.getByText("One special character").parentElement).toHaveClass("text-emerald-600");
     expect(screen.getByLabelText("Password strength: Strong")).toBeInTheDocument();
   });
+
+  it("keeps the strength area reserved without displaying it for an empty password", () => {
+    const { container } = render(<PasswordRequirements password="" />);
+
+    expect(screen.queryByText("Enter a password")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(container.querySelector(".password-strength")).toHaveClass("min-h-[13px]");
+  });
+
+  it("shows strength feedback as soon as the user types", () => {
+    render(<PasswordRequirements password="abc" />);
+
+    expect(screen.getByRole("status", { name: "Password strength: Weak" })).toBeInTheDocument();
+  });
 });

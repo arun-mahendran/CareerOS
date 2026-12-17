@@ -13,8 +13,8 @@ export function PasswordRequirements({ password }: { password: string }) {
     score === 3 ? "bg-emerald-500" : score === 2 ? "bg-amber-500" : "bg-muted-foreground/40";
 
   return (
-    <div className="password-requirements mt-2 space-y-2" aria-live="polite">
-      <ul className="grid grid-cols-1 gap-x-3 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
+    <div className="password-requirements mt-2" aria-live="polite">
+      <ul className="grid grid-cols-1 items-center gap-x-3 gap-y-1.5 text-xs leading-[14px] text-muted-foreground sm:grid-cols-2">
         {requirements.map(({ key, label, met }) => {
           const Icon = met ? Check : Circle;
           return (
@@ -36,16 +36,26 @@ export function PasswordRequirements({ password }: { password: string }) {
           );
         })}
       </ul>
-      <div className="flex items-center gap-2" aria-label={`Password strength: ${strength}`}>
-        <div className="flex flex-1 gap-1" aria-hidden="true">
-          {requirements.map(({ key }, index) => (
-            <span
-              key={key}
-              className={`h-1 flex-1 rounded-full ${index < score ? barColor : "bg-muted"}`}
-            />
-          ))}
-        </div>
-        <span className={`text-[11px] font-medium ${strengthColor}`}>{strength}</span>
+      <div className="password-strength mt-1.5 min-h-[13px]">
+        {password.length > 0 && (
+          <div
+            role="status"
+            className="flex items-center gap-2"
+            aria-label={`Password strength: ${strength}`}
+          >
+            <div className="flex flex-1 gap-1" aria-hidden="true">
+              {requirements.map(({ key }, index) => (
+                <span
+                  key={key}
+                  className={`h-1 flex-1 rounded-full ${index < score ? barColor : "bg-muted"}`}
+                />
+              ))}
+            </div>
+            <span className={`text-[11px] font-medium leading-[13px] ${strengthColor}`}>
+              {strength}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
