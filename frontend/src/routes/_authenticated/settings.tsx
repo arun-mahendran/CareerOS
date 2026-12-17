@@ -48,22 +48,24 @@ const themeOptions: {
 function ThemePreview({ preference }: { preference: ThemePreference }) {
   const pane = (dark: boolean) => (
     <div
-      className={`min-w-0 flex-1 rounded-md border p-1.5 ${dark ? "border-slate-700 bg-slate-950" : "border-slate-200 bg-white"}`}
+      className={`min-w-0 flex-1 self-stretch rounded-md border p-1 ${dark ? "border-slate-700 bg-slate-950" : "border-slate-200 bg-white"}`}
     >
-      <div className="flex h-1.5 items-center gap-1">
+      <div className="flex h-1 items-center gap-1">
         <span className={`size-1 rounded-full ${dark ? "bg-slate-600" : "bg-slate-300"}`} />
-        <span className={`h-1 w-7 rounded-full ${dark ? "bg-slate-700" : "bg-slate-200"}`} />
+        <span className={`h-0.5 w-5 rounded-full ${dark ? "bg-slate-700" : "bg-slate-200"}`} />
       </div>
-      <div className="mt-1.5 flex gap-1.5">
-        <span className={`h-7 w-4 shrink-0 rounded-sm ${dark ? "bg-slate-800" : "bg-slate-100"}`} />
-        <span className="min-w-0 flex-1 space-y-1 pt-0.5">
+      <div className="mt-1 flex min-h-0 gap-1">
+        <span
+          className={`h-4 w-2.5 shrink-0 rounded-sm ${dark ? "bg-slate-800" : "bg-slate-100"}`}
+        />
+        <span className="block min-w-0 flex-1 space-y-0.5 pt-0.5">
           <span
-            className={`block h-1 w-3/4 rounded-full ${dark ? "bg-slate-600" : "bg-slate-300"}`}
+            className={`block h-0.5 w-3/4 rounded-full ${dark ? "bg-slate-600" : "bg-slate-300"}`}
           />
           <span
-            className={`block h-1 w-full rounded-full ${dark ? "bg-slate-800" : "bg-slate-100"}`}
+            className={`block h-0.5 w-full rounded-full ${dark ? "bg-slate-800" : "bg-slate-100"}`}
           />
-          <span className="block h-1 w-1/2 rounded-full bg-primary/70" />
+          <span className="block h-0.5 w-1/2 rounded-full bg-primary/70" />
         </span>
       </div>
     </div>
@@ -150,7 +152,7 @@ function Settings() {
                 const indicator = selected ? (
                   <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
                 ) : (
-                  <span className="size-4 shrink-0 rounded-full border border-muted-foreground/40" />
+                  <span className="inline-flex size-4 shrink-0 rounded-full border border-muted-foreground/40" />
                 );
                 return (
                   <div key={value} className="relative">

@@ -512,6 +512,17 @@ it("shows saved theme choices and actual billing and connected account details i
   expect(screen.queryByText("A bright, clear workspace")).toBeNull();
   expect(screen.queryByText("Easy on the eyes in low light")).toBeNull();
   expect(screen.queryByText("Match this device's appearance")).toBeNull();
+  const darkThemeCard = screen.getByRole("radio", { name: /Dark/ }).parentElement;
+  expect(darkThemeCard?.querySelector("span.inline-flex.size-4.shrink-0.rounded-full")).toHaveClass(
+    "size-4",
+    "shrink-0",
+    "rounded-full",
+  );
+  expect(darkThemeCard?.querySelector("[aria-hidden='true']")).toHaveClass(
+    "hidden",
+    "h-[46px]",
+    "sm:flex",
+  );
   expect(screen.getByText("CareerOS Premium")).toBeVisible();
   expect(screen.getByText("Active")).toBeVisible();
   expect(screen.getByText("Email and password")).toBeVisible();
