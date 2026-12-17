@@ -31,6 +31,7 @@ let maintenanceOnProtectedRequests: boolean;
 let unrelatedServiceFailure: boolean;
 let currentRole: "CANDIDATE" | "ADMIN";
 let passwordEnabled: boolean;
+let subscriptionPlan: "FREE" | "PREMIUM";
 let client: QueryClient;
 const calls: string[] = [];
 const patch = vi.fn<(role: string) => Promise<Response>>();
@@ -47,6 +48,7 @@ beforeEach(() => {
   unrelatedServiceFailure = false;
   currentRole = "CANDIDATE";
   passwordEnabled = true;
+  subscriptionPlan = "FREE";
   maintenanceStatusResponse = async () =>
     Response.json({
       enabled: false,
@@ -111,6 +113,7 @@ beforeEach(() => {
         authentication_providers: ["google"],
         password_enabled: passwordEnabled,
       });
+    if (path === "/subscription/status") return Response.json({ plan: subscriptionPlan });
     if (path === "/auth/change-password" && init.method === "POST") {
       lastChangePasswordBody = JSON.parse(String(init.body)) as Record<string, string>;
       return Response.json({
@@ -432,7 +435,7 @@ it("keeps profile edits in sync and uses the confirmed role for new resumes", as
   await trigger(frontend);
   await act(() => router.navigate({ to: "/profile" }));
   expect(await screen.findByRole("heading", { name: "Profile & Account" })).toBeVisible();
-  expect(screen.getByText("Google connected")).toBeVisible();
+  expect(screen.getByText("Email and password + Google")).toBeVisible();
   expect(screen.getByText("Member since").parentElement).toHaveTextContent("2024");
   const name = await screen.findByLabelText("Full name");
   fireEvent.change(name, { target: { value: "Draft" } });
@@ -450,6 +453,33 @@ it("keeps profile edits in sync and uses the confirmed role for new resumes", as
       expect.objectContaining({ target_role: "Data Engineer" }),
     ),
   );
+}, 15000);
+
+it("shows compact plan badges and accurate security details for both account types", async () => {
+  subscriptionPlan = "PREMIUM";
+  passwordEnabled = true;
+  const premiumView = dashboard();
+  await act(() => premiumView.router.navigate({ to: "/profile" }));
+  const premiumPlanRow = await screen.findByText("Current plan");
+  expect(within(premiumPlanRow.parentElement!).getByText("Premium")).toBeVisible();
+  expect(screen.getByText("Email and password + Google")).toBeVisible();
+  expect(screen.getByText("Update your password to keep your account secure.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Change password" })).toBeVisible();
+  expect(screen.queryByText(/managed through the secure password reset flow/i)).toBeNull();
+  premiumView.unmount();
+  client.clear();
+  auth.invalidate();
+
+  subscriptionPlan = "FREE";
+  passwordEnabled = false;
+  const freeView = dashboard();
+  await act(() => freeView.router.navigate({ to: "/profile" }));
+  const freePlanRow = await screen.findByText("Current plan");
+  expect(within(freePlanRow.parentElement!).getByText("Free")).toBeVisible();
+  expect(screen.getByText("Google")).toBeVisible();
+  expect(screen.getByText("Your connected Google account is used to sign in.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Change password" })).toBeNull();
+  freeView.unmount();
 }, 15000);
 
 it("validates and submits the authenticated password change dialog", async () => {

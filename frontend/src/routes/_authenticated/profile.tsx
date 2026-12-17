@@ -18,6 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -59,6 +60,11 @@ function ProfileContent() {
   const name = profile?.full_name || profile?.email?.split("@")[0] || "";
   const initials = name.slice(0, 1).toUpperCase() || "?";
   const googleConnected = profile?.authentication_providers.includes("google") ?? false;
+  const signInMethod =
+    [
+      ...(profile?.password_enabled ? ["Email and password"] : []),
+      ...(googleConnected ? ["Google"] : []),
+    ].join(" + ") || "Unavailable";
 
   const [fullName, setFullName] = useState("");
   const [targetRole, setTargetRole] = useState("");
@@ -207,7 +213,9 @@ function ProfileContent() {
     }
   }
 
-  const plan = USE_API ? subscriptionQuery.data?.plan : null;
+  const plan = USE_API ? subscriptionQuery.data?.plan : undefined;
+  const planLabel = plan === "PREMIUM" ? "Premium" : plan === "FREE" ? "Free" : "Unavailable";
+  const planVariant = plan === "PREMIUM" ? "default" : plan === "FREE" ? "secondary" : "outline";
   const createdDate = profile?.created_at ? new Date(profile.created_at) : null;
 
   return (
@@ -218,14 +226,14 @@ function ProfileContent() {
         sub="Manage your personal information and account preferences."
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Card className="shadow-soft">
-          <CardHeader className="pb-4">
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+        <Card className="flex h-full flex-col shadow-soft">
+          <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <UserRound className="size-4 text-primary" /> Personal information
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-1 flex-col gap-4">
             <div className="flex items-center gap-4">
               <Avatar className="size-14 border border-border">
                 {profile?.avatar_url && (
@@ -238,17 +246,10 @@ function ProfileContent() {
               <div className="min-w-0">
                 <p className="truncate font-semibold">{name}</p>
                 <p className="truncate text-sm text-muted-foreground">{profile?.email}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {googleConnected
-                    ? profile?.avatar_url
-                      ? "Profile photo from your connected Google account"
-                      : "Google manages your sign-in email"
-                    : "Profile photo and email are managed by your sign-in account"}
-                </p>
               </div>
             </div>
 
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="full-name">Full name</Label>
                 <Input
@@ -268,7 +269,7 @@ function ProfileContent() {
                 />
               </div>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
+            <div className="mt-auto pt-1">
               <Button onClick={save} disabled={!profile || update.isPending} className="min-w-28">
                 {saved ? (
                   <>
@@ -278,22 +279,22 @@ function ProfileContent() {
                   "Save changes"
                 )}
               </Button>
-              <p className="text-xs text-muted-foreground">
-                Email and photo are managed by your sign-in provider.
-              </p>
             </div>
           </CardContent>
         </Card>
 
-        <div className="grid gap-5">
-          <Card className="shadow-soft">
+        <div className="flex h-full flex-col gap-4">
+          <Card className="flex flex-1 flex-col shadow-soft">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <CreditCard className="size-4 text-primary" /> Account
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <InfoRow label="Current plan" value={plan ?? "Unavailable"} />
+            <CardContent className="flex flex-1 flex-col gap-3">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm text-muted-foreground">Current plan</span>
+                <Badge variant={planVariant}>{planLabel}</Badge>
+              </div>
               <InfoRow
                 label="Member since"
                 value={
@@ -306,38 +307,37 @@ function ProfileContent() {
                     : "Unavailable"
                 }
               />
-              <div className="pt-1">
-                <Button asChild variant="outline" size="sm">
-                  <Link to="/premium">Manage subscription</Link>
-                </Button>
-              </div>
+              <Button asChild variant="outline" size="sm" className="mt-auto self-start">
+                <Link to="/premium">Manage subscription</Link>
+              </Button>
             </CardContent>
           </Card>
 
-          <Card className="shadow-soft">
+          <Card className="flex flex-1 flex-col shadow-soft">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="size-4 text-primary" /> Security
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <InfoRow
-                label="Sign-in method"
-                value={googleConnected ? "Google connected" : "Email and password"}
-              />
-              {googleConnected && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Your Google account is connected for authentication.
-                </p>
-              )}
-              {!googleConnected && (
+            <CardContent className="flex flex-1 flex-col gap-3">
+              <InfoRow label="Sign-in method" value={signInMethod} />
+              {profile?.password_enabled ? (
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-                  <KeyRound className="mt-0.5 size-3.5 shrink-0" /> Password changes are managed
-                  through the secure password reset flow.
+                  <KeyRound className="mt-0.5 size-3.5 shrink-0" /> Update your password to keep
+                  your account secure.
                 </p>
-              )}
+              ) : googleConnected ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Your connected Google account is used to sign in.
+                </p>
+              ) : null}
               {profile?.password_enabled && (
-                <Button variant="outline" size="sm" onClick={() => setPasswordDialogOpen(true)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  onClick={() => setPasswordDialogOpen(true)}
+                >
                   <KeyRound className="size-4" /> Change password
                 </Button>
               )}
@@ -346,14 +346,15 @@ function ProfileContent() {
         </div>
       </div>
 
-      <Card className="mt-5 shadow-soft">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Danger zone</CardTitle>
+      <Card className="mt-4 border-destructive/25 bg-destructive/[0.025] shadow-soft dark:bg-destructive/[0.04]">
+        <CardHeader className="px-5 pb-0 pt-4 sm:px-6 sm:pt-5">
+          <CardTitle className="text-base text-destructive">Danger zone</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col items-start justify-between gap-3 px-5 pb-4 pt-3 sm:flex-row sm:items-center sm:px-6 sm:pb-5">
           <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Permanently delete your CareerOS account and personal workspace data. Shared job
-            listings and company information remain available. This action cannot be undone.
+            Permanently delete your profile and personal workspace data, including applications,
+            resumes, and Calendar events. Necessary billing records are retained without your
+            account link; shared CareerOS catalogs remain. This action cannot be undone.
           </p>
           <Button
             variant="destructive"
