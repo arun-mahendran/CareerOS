@@ -22,7 +22,9 @@ async function throwCloudFunctionError(error: unknown): Promise<never> {
       try {
         const body = (await context.clone().json()) as { error?: unknown };
         if (typeof body.error === "string") message = body.error;
-      } catch { /* use the connector's generic error below when no safe message is available */ }
+      } catch {
+        /* use the connector's generic error below when no safe message is available */
+      }
       if (message) throw new Error(message);
     }
   }
@@ -89,11 +91,14 @@ async function cloudUser(): Promise<AppUser | null> {
     role: isAdmin ? "admin" : "candidate",
     created_at: u.created_at ?? null,
     authentication_providers: Array.isArray(u.app_metadata?.["providers"])
-      ? u.app_metadata["providers"].filter((provider): provider is string => typeof provider === "string")
+      ? u.app_metadata["providers"].filter(
+          (provider): provider is string => typeof provider === "string",
+        )
       : (u.identities ?? []).map((identity) => identity.provider),
     password_enabled: (Array.isArray(u.app_metadata?.["providers"])
       ? u.app_metadata["providers"]
-      : (u.identities ?? []).map((identity) => identity.provider)).includes("email"),
+      : (u.identities ?? []).map((identity) => identity.provider)
+    ).includes("email"),
   };
 }
 
@@ -188,14 +193,21 @@ export const auth = {
   },
   async changePassword(currentPassword: string, newPassword: string) {
     if (USE_API) {
-      const result = await apiClient.auth.changePassword({ current_password: currentPassword, new_password: newPassword });
+      const result = await apiClient.auth.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
       tokens.set(result.access_token, result.refresh_token);
       apiUserCache = Promise.resolve(fromApi(result.user));
       emit();
       return;
     }
     const { data, error } = await supabase.functions.invoke("account-security", {
-      body: { action: "change_password", current_password: currentPassword, new_password: newPassword },
+      body: {
+        action: "change_password",
+        current_password: currentPassword,
+        new_password: newPassword,
+      },
     });
     if (error) await throwCloudFunctionError(error);
     if (!data?.ok) throw new Error("Password could not be changed. Please try again.");
@@ -284,11 +296,12 @@ export const auth = {
     apiUserCache = null;
   },
   // Keep subsequent route guards and profile reads in sync without another /auth/me.
-  syncProfile(id: string, patch: Partial<Pick<AppUser, "full_name" | "target_role" | "onboarded">>) {
+  syncProfile(
+    id: string,
+    patch: Partial<Pick<AppUser, "full_name" | "target_role" | "onboarded">>,
+  ) {
     if (apiUserCache) {
-      apiUserCache = apiUserCache.then((user) =>
-        user?.id === id ? { ...user, ...patch } : user,
-      );
+      apiUserCache = apiUserCache.then((user) => (user?.id === id ? { ...user, ...patch } : user));
     }
   },
 };
@@ -301,7 +314,10 @@ export async function getUserId() {
 
 // ------------------------------------------------------------------ data
 
-type Result<T = any> = { data: T; error: { message: string; status?: number; code?: string } | null };
+type Result<T = any> = {
+  data: T;
+  error: { message: string; status?: number; code?: string } | null;
+};
 type Op = "select" | "insert" | "update" | "upsert" | "delete";
 
 /**
@@ -375,7 +391,11 @@ class ApiQuery implements PromiseLike<Result> {
       let data: any[] = [];
       if (this.op === "select") data = await request<any[]>(path, { query });
       else if (this.op === "insert")
-        data = await request<any[]>(path, { method: "POST", body: { rows: rows(this.body) }, maintenanceAction: "save" });
+        data = await request<any[]>(path, {
+          method: "POST",
+          body: { rows: rows(this.body) },
+          maintenanceAction: "save",
+        });
       else if (this.op === "upsert")
         data = await request<any[]>(path, {
           method: "PUT",
@@ -383,7 +403,12 @@ class ApiQuery implements PromiseLike<Result> {
           maintenanceAction: "save",
         });
       else if (this.op === "update")
-        data = await request<any[]>(path, { method: "PATCH", body: this.body, query, maintenanceAction: "save" });
+        data = await request<any[]>(path, {
+          method: "PATCH",
+          body: this.body,
+          query,
+          maintenanceAction: "save",
+        });
       else {
         await request(path, { method: "DELETE", query, maintenanceAction: "save" });
         data = [];
@@ -487,12 +512,16 @@ export type PaymentRecord = {
 
 // Only the configured FastAPI server supplies notification records.
 export const notifications = {
-  list: () => request<NotificationRecord[]>("/notifications/refresh", {
-    method: "POST", body: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-  }),
-  unreadCount: () => request<{ count: number }>("/notifications/refresh-unread-count", {
-    method: "POST", body: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-  }),
+  list: () =>
+    request<NotificationRecord[]>("/notifications/refresh", {
+      method: "POST",
+      body: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    }),
+  unreadCount: () =>
+    request<{ count: number }>("/notifications/refresh-unread-count", {
+      method: "POST",
+      body: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    }),
   read: (id: string) =>
     request<NotificationRecord>(`/notifications/${encodeURIComponent(id)}/read`, { method: "PUT" }),
   readAll: () => request<void>("/notifications/read-all", { method: "PUT" }),
@@ -545,7 +574,9 @@ export const subscription = {
       }
     >("/subscription/usage"),
   plans: () =>
-    request<{ plans: SubscriptionPlan[]; checkout_available: boolean }>("/subscription/plans", { auth: false }),
+    request<{ plans: SubscriptionPlan[]; checkout_available: boolean }>("/subscription/plans", {
+      auth: false,
+    }),
   payments: () => request<{ payments: PaymentRecord[] }>("/subscription/payments"),
   payment: (id: string) =>
     request<PaymentRecord>(`/subscription/payments/${encodeURIComponent(id)}`),
@@ -699,6 +730,7 @@ export type CompanyIntelligence = {
   hiring_locations: number;
   hiring_departments: number;
   last_successful_sync: string | null;
+  job_sources: string[];
   departments: InsightDistribution;
   locations: InsightDistribution;
   work_arrangements: InsightDistribution;
@@ -1095,10 +1127,36 @@ export type CalendarEventRecord = {
   activity_status?: "scheduled" | "completed" | "cancelled";
   interview_mode?: "virtual" | "in_person" | "phone" | null;
   meeting_url?: string | null;
-  follow_up_purpose?: "application_status_inquiry" | "interview_follow_up" | "recruiter_communication" | "offer_follow_up" | "other" | null;
+  follow_up_purpose?:
+    | "application_status_inquiry"
+    | "interview_follow_up"
+    | "recruiter_communication"
+    | "offer_follow_up"
+    | "other"
+    | null;
   idempotency_key?: string | null;
 };
-export type CalendarEventInput = Omit<CalendarEventRecord, "id" | "activity_kind" | "activity_status" | "interview_mode" | "meeting_url" | "follow_up_purpose" | "idempotency_key"> & Partial<Pick<CalendarEventRecord, "activity_kind" | "activity_status" | "interview_mode" | "meeting_url" | "follow_up_purpose" | "idempotency_key">>;
+export type CalendarEventInput = Omit<
+  CalendarEventRecord,
+  | "id"
+  | "activity_kind"
+  | "activity_status"
+  | "interview_mode"
+  | "meeting_url"
+  | "follow_up_purpose"
+  | "idempotency_key"
+> &
+  Partial<
+    Pick<
+      CalendarEventRecord,
+      | "activity_kind"
+      | "activity_status"
+      | "interview_mode"
+      | "meeting_url"
+      | "follow_up_purpose"
+      | "idempotency_key"
+    >
+  >;
 
 const calTable = () =>
   (supabase as unknown as { from: (t: string) => any }).from("calendar_events");
@@ -1109,7 +1167,8 @@ const cloud = async <T>(
   if (error) throw new Error(error.message);
   return data;
 };
-const CAL_COLS = "id,type,title,notes,location,all_day,starts_at,ends_at,application_id,activity_kind,activity_status,interview_mode,meeting_url,follow_up_purpose,idempotency_key";
+const CAL_COLS =
+  "id,type,title,notes,location,all_day,starts_at,ends_at,application_id,activity_kind,activity_status,interview_mode,meeting_url,follow_up_purpose,idempotency_key";
 
 export const calendarEvents = {
   get: (id: string): Promise<CalendarEventRecord> =>
@@ -1118,24 +1177,44 @@ export const calendarEvents = {
       : cloud(calTable().select(CAL_COLS).eq("id", id).single()),
   activities: (applicationId?: string): Promise<CalendarEventRecord[]> =>
     USE_API
-      ? Promise.all(["INTERVIEW", "FOLLOW_UP"].map((activity_kind) =>
-          request<CalendarEventRecord[]>("/calendar/events", { query: { application_id: applicationId, activity_kind } }),
-        )).then((lists) => lists.flat())
-      : cloud((() => {
-          let q = calTable().select(CAL_COLS).in("activity_kind", ["INTERVIEW", "FOLLOW_UP"]).order("starts_at");
-          if (applicationId) q = q.eq("application_id", applicationId);
-          return q;
-        })()),
-  list: (start: string, end: string, filters: { applicationId?: string; activityKind?: string } = {}): Promise<CalendarEventRecord[]> =>
-    USE_API
-      ? request<CalendarEventRecord[]>("/calendar/events", { query: { start, end, application_id: filters.applicationId, activity_kind: filters.activityKind } })
+      ? Promise.all(
+          ["INTERVIEW", "FOLLOW_UP"].map((activity_kind) =>
+            request<CalendarEventRecord[]>("/calendar/events", {
+              query: { application_id: applicationId, activity_kind },
+            }),
+          ),
+        ).then((lists) => lists.flat())
       : cloud(
           (() => {
             let q = calTable()
-            .select(CAL_COLS)
-            .gte("starts_at", start)
-            .lte("starts_at", end)
-            .order("starts_at");
+              .select(CAL_COLS)
+              .in("activity_kind", ["INTERVIEW", "FOLLOW_UP"])
+              .order("starts_at");
+            if (applicationId) q = q.eq("application_id", applicationId);
+            return q;
+          })(),
+        ),
+  list: (
+    start: string,
+    end: string,
+    filters: { applicationId?: string; activityKind?: string } = {},
+  ): Promise<CalendarEventRecord[]> =>
+    USE_API
+      ? request<CalendarEventRecord[]>("/calendar/events", {
+          query: {
+            start,
+            end,
+            application_id: filters.applicationId,
+            activity_kind: filters.activityKind,
+          },
+        })
+      : cloud(
+          (() => {
+            let q = calTable()
+              .select(CAL_COLS)
+              .gte("starts_at", start)
+              .lte("starts_at", end)
+              .order("starts_at");
             if (filters.applicationId) q = q.eq("application_id", filters.applicationId);
             if (filters.activityKind) q = q.eq("activity_kind", filters.activityKind);
             return q;
@@ -1144,9 +1223,14 @@ export const calendarEvents = {
   create: (b: CalendarEventInput): Promise<CalendarEventRecord> =>
     USE_API
       ? request<CalendarEventRecord>("/calendar/events", { method: "POST", body: b })
-      : cloud((b.idempotency_key
-          ? calTable().upsert(b, { onConflict: "user_id,idempotency_key" })
-          : calTable().insert(b)).select(CAL_COLS).single()),
+      : cloud(
+          (b.idempotency_key
+            ? calTable().upsert(b, { onConflict: "user_id,idempotency_key" })
+            : calTable().insert(b)
+          )
+            .select(CAL_COLS)
+            .single(),
+        ),
   update: (id: string, b: Partial<CalendarEventInput>): Promise<CalendarEventRecord> =>
     USE_API
       ? request<CalendarEventRecord>(`/calendar/events/${encodeURIComponent(id)}`, {

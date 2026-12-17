@@ -18,6 +18,7 @@ TECHNICAL_SKILL_CATEGORIES = frozenset({
     "Data and Messaging", "Databases", "Developer Tools", "Frameworks", "Languages", "Quality",
 })
 PROFESSIONAL_SKILL_CATEGORIES = frozenset({"Product", "Supporting Skills"})
+_PROVIDER_LABELS = {"greenhouse": "Greenhouse", "ashby": "Ashby", "lever": "Lever"}
 
 
 def _jobs(company_id: str):
@@ -59,6 +60,17 @@ def get(db: Session, user_id: str, company_id: str) -> dict:
     )).one()
     last_sync = db.scalar(select(func.max(JobSource.last_success_at)).where(
         JobSource.company_id == company_id, JobSource.enabled.is_(True), JobSource.is_demo.is_(False)))
+    configured_sources = db.execute(
+        select(JobSource.provider, JobSource.name)
+        .where(JobSource.company_id == company_id, JobSource.enabled.is_(True), JobSource.is_demo.is_(False))
+        .distinct()
+        .order_by(JobSource.provider, JobSource.name)
+    ).all()
+    job_sources = sorted({
+        _PROVIDER_LABELS.get(provider.casefold(), provider) if provider else name
+        for provider, name in configured_sources
+        if (provider and provider.strip()) or (name and name.strip())
+    }, key=str.casefold)
     mode = case(
         (Job.work_mode.in_(("Remote", "Hybrid", "On-site")), Job.work_mode),
         else_="Unknown",
@@ -77,6 +89,7 @@ def get(db: Session, user_id: str, company_id: str) -> dict:
         "open_positions": metrics[0], "hiring_locations": metrics[1],
         "hiring_departments": metrics[2], "verified_posting_coverage": metrics[3],
         "recently_posted": metrics[4], "last_successful_sync": last_sync,
+        "job_sources": job_sources,
         "departments": _distribution(db, company_id, Job.department),
         "locations": _distribution(db, company_id, Job.location),
         "work_arrangements": _distribution(db, company_id, mode),

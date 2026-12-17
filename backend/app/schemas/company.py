@@ -53,6 +53,7 @@ class CompanyIntelligence(BaseModel):
     hiring_locations: int
     hiring_departments: int
     last_successful_sync: datetime | None
+    job_sources: list[str] = Field(default_factory=list)
     departments: InsightDistribution
     locations: InsightDistribution
     work_arrangements: InsightDistribution

@@ -18,6 +18,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CompanyCompatibilitySection } from "@/components/company-compatibility";
+import { CompanyAtAGlance } from "@/components/company-at-a-glance";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { toCatalogJob } from "@/lib/job-catalog";
 import { profileQuery } from "@/lib/user-data";
@@ -75,7 +76,9 @@ function ActivityChart({
   const points = useMemo(() => completeActivity(data.posting_activity), [data.posting_activity]);
   const verifiedCount = data.posting_activity.reduce((sum, item) => sum + item.count, 0);
   return (
-    <section className="min-w-0 rounded-2xl border bg-card p-5 shadow-soft">
+    <section
+      className={`min-w-0 rounded-2xl border bg-card p-5 shadow-soft ${compact ? "xl:h-full" : ""}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">Verified posting activity · past 30 days</h2>
@@ -419,31 +422,6 @@ function CompanyInsights() {
           </div>
           <FollowButton c={companyRecord} />
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4 text-sm">
-          {company.website_url && (
-            <a
-              href={company.website_url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-primary hover:underline"
-            >
-              Official website <ExternalLink className="size-3" />
-            </a>
-          )}
-          {company.careers_url && (
-            <a
-              href={company.careers_url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-primary hover:underline"
-            >
-              Careers website <ExternalLink className="size-3" />
-            </a>
-          )}
-          <span className="text-xs text-muted-foreground">
-            {lastSync ? `Last successful sync ${lastSync}` : "Successful sync time unavailable"}
-          </span>
-        </div>
       </section>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -493,36 +471,15 @@ function CompanyInsights() {
 
         <TabsContent value="overview" className="mt-0 space-y-5 focus-visible:outline-none">
           <div className="grid gap-4 xl:grid-cols-5">
-            <section className="rounded-2xl border bg-card p-5 shadow-soft xl:col-span-2">
-              <h2 className="font-semibold">Company overview</h2>
-              {company.description ? (
-                <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-                  {company.description}
-                </p>
-              ) : (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  No additional company overview is available.
-                </p>
-              )}
-              <dl className="mt-4 space-y-2 border-t pt-4 text-sm">
-                {company.industry && company.industry !== "Not specified" && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">Industry</dt>
-                    <dd className="text-right font-medium">{company.industry}</dd>
-                  </div>
-                )}
-                {company.headquarters && company.headquarters !== "Not specified" && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">Headquarters</dt>
-                    <dd className="text-right font-medium">{company.headquarters}</dd>
-                  </div>
-                )}
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">Verified posts · 30 days</dt>
-                  <dd className="font-medium tabular-nums">{activityPreview}</dd>
-                </div>
-              </dl>
-            </section>
+            <div className="xl:col-span-2">
+              <CompanyAtAGlance
+                company={company}
+                openPositions={data.open_positions}
+                verifiedPostingCoverage={data.verified_posting_coverage}
+                lastSuccessfulSync={lastSync}
+                jobSources={data.job_sources}
+              />
+            </div>
             <div className="xl:col-span-3">
               <ActivityChart data={data} coverage compact />
             </div>

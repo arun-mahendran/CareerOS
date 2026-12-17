@@ -304,6 +304,7 @@ def test_company_directory_and_intelligence_use_eligible_jobs(ctx):
     insight = client.get(f"/companies/{ctx.co.id}/intelligence").json()
     assert insight["open_positions"] == 2 and insight["recently_posted"] == 1
     assert insight["verified_posting_coverage"] == 1
+    assert insight["job_sources"] == ["Greenhouse", "Lever"]
     assert insight["departments"]["total"] == 2
     assert insight["work_arrangements"]["known"] == 1
     assert {row["name"] for row in insight["work_arrangements"]["items"]} == {"Remote", "Unknown"}
