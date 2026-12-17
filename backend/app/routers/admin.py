@@ -7,7 +7,7 @@ from sqlalchemy import case, func, select
 from app.models import Application, AuditLog, Company, Job, JobSource, PaymentRefund, PaymentTransaction, Profile, Subscription, User
 from app.routers import DB, AdminUser
 from app.schemas.company import CompanyIn
-from app.schemas.job import JobAdminUpdate, SourceAdminOut, SourceCreate, SourceUpdate, SyncResultOut
+from app.schemas.job import AdminJobsPage, JobAdminUpdate, SourceAdminOut, SourceCreate, SourceUpdate, SyncResultOut
 from app.services.subscription_service import is_premium_active
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -242,11 +242,46 @@ def create_company(body: CompanyIn, admin: AdminUser, db: DB):
     return c
 
 
-@router.get("/jobs")
-def jobs(admin: AdminUser, db: DB, limit: int = 100, offset: int = 0):
-    rows = db.scalars(select(Job).order_by(Job.posted_at.desc()).limit(limit).offset(offset)).all()
-    return [{"id": j.id, "title": j.title, "company": j.company.name, "status": j.status, "source": j.source.name,
-             "posted_at": j.posted_at, "location": j.location, "official_url": j.official_url, "apply_url": j.apply_url} for j in rows]
+@router.get("/jobs", response_model=AdminJobsPage)
+def jobs(
+    admin: AdminUser,
+    db: DB,
+    limit: int = Query(default=25, ge=25, le=100),
+    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=200),
+    status: str | None = Query(default=None, min_length=1, max_length=20),
+):
+    if limit not in (25, 50, 100):
+        raise HTTPException(422, "Page size must be 25, 50, or 100.")
+    conditions = []
+    if q and q.strip():
+        search = f"%{q.strip()}%"
+        conditions.append((Job.title.ilike(search)) | (Company.name.ilike(search)))
+    if status:
+        conditions.append(Job.status == status)
+
+    total = db.scalar(
+        select(func.count(Job.id))
+        .select_from(Job)
+        .join(Company, Job.company_id == Company.id)
+        .where(*conditions)
+    ) or 0
+    rows = db.execute(
+        select(Job, Company.name, JobSource.name)
+        .join(Company, Job.company_id == Company.id)
+        .join(JobSource, Job.source_id == JobSource.id)
+        .where(*conditions)
+        .order_by(Job.posted_at.desc(), Job.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    items = [
+        {"id": job.id, "title": job.title, "company": company_name, "status": job.status,
+         "source": source_name, "posted_at": job.posted_at, "location": job.location,
+         "official_url": job.official_url, "apply_url": job.apply_url}
+        for job, company_name, source_name in rows
+    ]
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.put("/jobs/{job_id}")

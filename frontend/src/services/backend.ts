@@ -709,6 +709,12 @@ export type AdminJobRecord = {
   official_url: string;
   apply_url: string;
 };
+export type AdminJobsResponse = {
+  items: AdminJobRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+};
 export type AdminPaymentMode = "LIVE" | "TEST" | "UNCLASSIFIED";
 export type AdminPaymentTotals = {
   paid_paise: number;
@@ -763,7 +769,8 @@ export const admin = {
       { method: "PUT", query: { active } },
     ),
   companies: () => request<CompanyRecord[]>("/admin/companies"),
-  jobs: () => request<AdminJobRecord[]>("/admin/jobs", { query: { limit: 100 } }),
+  jobs: (query: { limit: 25 | 50 | 100; offset: number; q?: string; status?: string }) =>
+    request<AdminJobsResponse>("/admin/jobs", { query }),
   payments: (query: {
     start?: string;
     end?: string;

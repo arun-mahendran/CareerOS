@@ -65,6 +65,25 @@ class JobPage(BaseModel):
     meta: JobPageMeta | None = None
 
 
+class AdminJobOut(BaseModel):
+    id: str
+    title: str
+    company: str
+    status: str
+    source: str
+    posted_at: datetime
+    location: str
+    official_url: str
+    apply_url: str
+
+
+class AdminJobsPage(BaseModel):
+    items: list[AdminJobOut]
+    total: int = Field(ge=0)
+    limit: Literal[25, 50, 100]
+    offset: int = Field(ge=0)
+
+
 class SkillAlignment(BaseModel):
     name: str
     your_level: int
