@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CompanyCompatibilitySection } from "@/components/company-compatibility";
 import { CompanyAtAGlance } from "@/components/company-at-a-glance";
+import { CompanyInsightDistribution } from "@/components/company-insight-distribution";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { toCatalogJob } from "@/lib/job-catalog";
 import { profileQuery } from "@/lib/user-data";
@@ -68,33 +69,57 @@ function ActivityChart({
   data,
   coverage,
   compact = false,
+  showCoverageSummary = false,
 }: {
   data: CompanyIntelligence;
   coverage: boolean;
   compact?: boolean;
+  showCoverageSummary?: boolean;
 }) {
   const points = useMemo(() => completeActivity(data.posting_activity), [data.posting_activity]);
   const verifiedCount = data.posting_activity.reduce((sum, item) => sum + item.count, 0);
+  const coveragePercent = data.open_positions
+    ? Math.round((data.verified_posting_coverage / data.open_positions) * 100)
+    : 0;
   return (
     <section
       className={`min-w-0 rounded-2xl border bg-card p-5 shadow-soft ${compact ? "xl:h-full" : ""}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Verified posting activity · past 30 days</h2>
+          <h2 className={showCoverageSummary ? "font-bold" : "font-semibold"}>
+            Verified posting activity · past 30 days
+          </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Greenhouse and Ashby publication dates only. This shows currently active posts by
             verified posting date.
           </p>
         </div>
-        <span className="rounded-full bg-muted px-2.5 py-1 text-xs tabular-nums text-muted-foreground">
-          {verifiedCount} posts
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {showCoverageSummary && (
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-primary">
+              {coveragePercent}% coverage
+            </span>
+          )}
+          <span className="rounded-full bg-muted px-2.5 py-1 text-xs tabular-nums text-muted-foreground">
+            {verifiedCount} posts
+          </span>
+        </div>
       </div>
-      {coverage && data.verified_posting_coverage < data.open_positions && (
+      {showCoverageSummary && data.open_positions > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {data.verified_posting_coverage} of {data.open_positions} open positions have verified
+          posting dates.
+        </p>
+      ) : coverage && data.verified_posting_coverage < data.open_positions ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Verified posting dates are available for {data.verified_posting_coverage} of{" "}
           {data.open_positions} open positions.
+        </p>
+      ) : null}
+      {showCoverageSummary && data.open_positions === 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          No open positions to assess posting date coverage.
         </p>
       )}
       {verifiedCount === 0 ? (
@@ -389,7 +414,6 @@ function CompanyInsights() {
     .map((item) => item.name)
     .filter((name) => name !== "Other" && name !== "Unknown");
   const positionItems = companyJobs.data?.items ?? [];
-  const activityPreview = data.posting_activity.reduce((sum, item) => sum + item.count, 0);
 
   return (
     <div className="space-y-6">
@@ -572,33 +596,16 @@ function CompanyInsights() {
         </TabsContent>
 
         <TabsContent value="insights" className="mt-0 space-y-5 focus-visible:outline-none">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border bg-card p-4">
-              <p className="text-xs text-muted-foreground">Verified postings · 30 days</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{activityPreview}</p>
-            </div>
-            <div className="rounded-xl border bg-card p-4">
-              <p className="text-xs text-muted-foreground">Open positions with verified dates</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">
-                {data.verified_posting_coverage}
-              </p>
-            </div>
-            <div className="rounded-xl border bg-card p-4">
-              <p className="text-xs text-muted-foreground">Date coverage</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">
-                {data.open_positions
-                  ? Math.round((data.verified_posting_coverage / data.open_positions) * 100)
-                  : 0}
-                %
-              </p>
-            </div>
-          </div>
-          <ActivityChart data={data} coverage />
+          <ActivityChart data={data} coverage showCoverageSummary />
           <div className="grid gap-4 xl:grid-cols-2">
             <Distribution title="Department distribution" data={data.departments} />
             <Distribution title="Hiring location distribution" data={data.locations} />
-            <Distribution title="Work arrangements" data={data.work_arrangements} />
-            <Distribution title="Employment types" data={data.employment_types} />
+            <CompanyInsightDistribution title="Work arrangements" data={data.work_arrangements} />
+            <CompanyInsightDistribution
+              title="Employment types"
+              data={data.employment_types}
+              explainMissingEmploymentTypes
+            />
           </div>
         </TabsContent>
 
