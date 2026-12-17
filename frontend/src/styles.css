@@ -161,16 +161,19 @@
   h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
 }
 
-/* Candidate-only width and label transitions; AdminShell remains independent. */
+/* Desktop candidate and admin sidebar widths and transitions. */
 .candidate-sidebar { width: 240px; }
-.candidate-sidebar[data-ready="true"],
-.candidate-sidebar[data-ready="true"] .candidate-sidebar-link,
-.candidate-sidebar[data-ready="true"] .candidate-sidebar-logo,
-.candidate-sidebar[data-ready="true"] .candidate-sidebar-toggle,
-.candidate-sidebar[data-ready="true"] .candidate-sidebar-logo > a > span:last-child,
-.candidate-sidebar[data-ready="true"] .candidate-sidebar-label,
-.candidate-sidebar[data-ready="true"] .candidate-sidebar-profile-label {
-  transition: width 250ms ease, max-width 250ms ease, padding 250ms ease, gap 250ms ease, opacity 200ms ease, left 250ms ease, right 250ms ease, top 250ms ease;
+.admin-sidebar { width: 240px; }
+.admin-sidebar[data-animate="true"] { transition: width 250ms ease-in-out; }
+.admin-sidebar[data-collapsed="true"] { width: 64px; }
+.candidate-sidebar[data-animate="true"],
+.candidate-sidebar[data-animate="true"] .candidate-sidebar-link,
+.candidate-sidebar[data-animate="true"] .candidate-sidebar-logo,
+.candidate-sidebar[data-animate="true"] .candidate-sidebar-toggle,
+.candidate-sidebar[data-animate="true"] .candidate-sidebar-logo > a > span:last-child,
+.candidate-sidebar[data-animate="true"] .candidate-sidebar-label,
+.candidate-sidebar[data-animate="true"] .candidate-sidebar-profile-label {
+  transition: width 250ms ease-in-out, max-width 250ms ease-in-out, padding 250ms ease-in-out, gap 250ms ease-in-out, opacity 250ms ease-in-out, left 250ms ease-in-out, right 250ms ease-in-out, top 250ms ease-in-out;
 }
 .candidate-sidebar-logo { left: 8px; top: 0; }
 .candidate-sidebar-logo > a { gap: 8px; }
@@ -180,7 +183,7 @@
 .candidate-sidebar-link { padding-inline: 10px; gap: 10px; }
 .candidate-sidebar-label { max-width: 170px; overflow: hidden; }
 .candidate-sidebar-profile-label { max-width: 150px; overflow: hidden; }
-.candidate-sidebar[data-collapsed="true"] { width: 76px; }
+.candidate-sidebar[data-collapsed="true"] { width: 64px; }
 .candidate-sidebar[data-collapsed="true"] .candidate-sidebar-logo { left: 12px; }
 .candidate-sidebar[data-collapsed="true"] .candidate-sidebar-logo > a { gap: 0; }
 .candidate-sidebar[data-collapsed="true"] .candidate-sidebar-toggle { right: 12px; top: 32px; }
@@ -201,7 +204,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .candidate-sidebar, .candidate-sidebar * { transition: none !important; }
+  .candidate-sidebar, .candidate-sidebar *, .admin-sidebar, .admin-sidebar * { transition: none !important; }
 }
 
 @utility shadow-soft { box-shadow: var(--shadow-soft); }

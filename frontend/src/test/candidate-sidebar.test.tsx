@@ -1,6 +1,11 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CANDIDATE_SIDEBAR_KEY, useCandidateSidebar } from "@/lib/use-candidate-sidebar";
+import {
+  ADMIN_SIDEBAR_KEY,
+  CANDIDATE_SIDEBAR_KEY,
+  useCandidateSidebar,
+  useSidebarPreference,
+} from "@/lib/use-candidate-sidebar";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
@@ -33,5 +38,16 @@ describe("Candidate sidebar preference", () => {
     expect(result.current.ready).toBe(true);
     act(() => result.current.toggle());
     expect(result.current.collapsed).toBe(true);
+  });
+
+  it("keeps admin sidebar preference independent from candidate preference", () => {
+    localStorage.setItem(CANDIDATE_SIDEBAR_KEY, "false");
+    localStorage.setItem(ADMIN_SIDEBAR_KEY, "true");
+    const adminSidebar = renderHook(() => useSidebarPreference(ADMIN_SIDEBAR_KEY));
+
+    expect(adminSidebar.result.current.collapsed).toBe(true);
+    act(() => adminSidebar.result.current.toggle());
+    expect(localStorage.getItem(ADMIN_SIDEBAR_KEY)).toBe("false");
+    expect(localStorage.getItem(CANDIDATE_SIDEBAR_KEY)).toBe("false");
   });
 });

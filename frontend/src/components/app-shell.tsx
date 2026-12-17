@@ -24,12 +24,12 @@ import {
   UserRound,
   ChevronDown,
   ShieldCheck,
-  PanelLeftClose,
-  PanelLeftOpen,
+  ChevronLeft,
+  ChevronRight,
   Menu,
   type LucideIcon,
 } from "lucide-react";
-import { Logo } from "@/components/brand";
+import { Logo, LogoMark } from "@/components/brand";
 import { AiAssistantPanel } from "@/components/ai-assistant-panel";
 import { USE_API } from "@/services/backend";
 import { profileQuery, useProfileUpdate } from "@/lib/user-data";
@@ -59,6 +59,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useCandidateSidebar } from "@/lib/use-candidate-sidebar";
 import type { FileRoutesByTo } from "@/routeTree.gen";
 
 type NavigationItem = { to: keyof FileRoutesByTo; label: string; icon: LucideIcon };
@@ -123,25 +124,35 @@ function SidebarNavigation({
     <nav
       aria-label="Primary navigation"
       className={cn(
-        "sidebar-navigation mt-3",
+        "sidebar-navigation mt-3 w-full min-w-0",
         fill
-          ? "flex min-h-0 flex-1 flex-col justify-between"
+          ? "flex min-h-0 flex-1 flex-col justify-between overflow-x-clip overflow-y-auto overscroll-contain"
           : "space-y-2.5",
       )}
     >
       {NAV_GROUPS.map((group) => (
-        <section key={group.label}>
+        <section key={group.label} className="w-full min-w-0">
           <p
             className={cn(
-              "sidebar-navigation-heading mb-1 h-3 px-2.5 text-[10px] leading-3 font-semibold uppercase tracking-widest text-muted-foreground transition-opacity duration-150",
+              "sidebar-navigation-heading relative mb-1 flex h-3 items-center px-2.5 text-[10px] leading-3 font-semibold uppercase tracking-widest text-muted-foreground transition-[opacity,width,margin,padding] duration-[250ms] ease-in-out",
               collapsed
-                ? "whitespace-nowrap opacity-0"
-                : "delay-150 opacity-100",
+                ? "mx-auto w-5 justify-center px-0"
+                : "w-full opacity-100",
             )}
+            aria-hidden={collapsed}
           >
-            {group.label}
+            <span className={cn("min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-[250ms] ease-in-out", collapsed ? "opacity-0" : "opacity-100")}>
+              {group.label}
+            </span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-x-0 top-1/2 mx-auto h-px w-5 rounded-full bg-sidebar-border transition-opacity duration-[250ms] ease-in-out",
+                collapsed ? "opacity-100" : "opacity-0",
+              )}
+            />
           </p>
-          <div className="sidebar-navigation-items flex flex-col gap-0.5">
+          <div className="sidebar-navigation-items flex min-w-0 flex-col gap-0.5">
             {group.items.map(({ to, label, icon: Icon }) => (
               <Tooltip key={to}>
                 <TooltipTrigger asChild>
@@ -149,9 +160,10 @@ function SidebarNavigation({
                     to={to}
                     onClick={onNavigate}
                     className={cn(
-                      "sidebar-navigation-link relative flex h-7.5 items-center rounded-lg px-2.5 text-sm leading-5 text-sidebar-foreground transition-colors hover:bg-sidebar-accent",
-                      collapsed ? "justify-center gap-0" : "gap-2.5",
+                      "sidebar-navigation-link relative flex h-7.5 min-w-0 items-center rounded-lg text-sm leading-5 text-sidebar-foreground transition-[padding,gap,background-color,color] duration-[250ms] ease-in-out hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      collapsed ? "gap-0 px-4" : "gap-2.5 px-2.5",
                     )}
+                    aria-label={collapsed ? label : undefined}
                     activeProps={{
                       className:
                         "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
@@ -160,11 +172,12 @@ function SidebarNavigation({
                     <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
                     <span
                       className={cn(
-                        "sidebar-navigation-label overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-150",
+                        "sidebar-navigation-label overflow-hidden whitespace-nowrap transition-[max-width,opacity,visibility] duration-[250ms] ease-in-out",
                         collapsed
-                          ? "max-w-0 opacity-0"
-                          : "max-w-[12rem] delay-150 opacity-100",
+                          ? "invisible max-w-0 opacity-0"
+                          : "visible max-w-[12rem] opacity-100 delay-100",
                       )}
+                      aria-hidden={collapsed}
                     >
                       {label}
                     </span>
@@ -187,7 +200,7 @@ function SidebarNavigation({
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const { collapsed, animate: animateSidebar, toggle: toggleSidebar } = useCandidateSidebar();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const signOut = useSessionLogout();
   const { data: profile } = useQuery(profileQuery);
@@ -226,21 +239,32 @@ export function AppShell({ children }: { children: ReactNode }) {
     <TooltipProvider delayDuration={150}>
     <div className="flex h-dvh overflow-hidden bg-background">
       <aside
+        data-collapsed={collapsed}
+        data-animate={animateSidebar}
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r bg-sidebar px-3 py-2.5 transition-[width] md:flex",
+          "candidate-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r bg-sidebar px-1.5 py-2.5 md:flex",
           collapsed ? "w-16" : "w-60",
         )}
       >
-        <div className={cn("flex h-9 shrink-0 items-center px-2", collapsed ? "justify-center" : "justify-between")}>
-          {!collapsed && <Logo to="/dashboard" />}
+        <div className={cn("flex h-9 shrink-0 items-center", collapsed ? "justify-between px-0" : "justify-between px-2")}>
+          <div className="relative flex h-7 min-w-0 flex-1 items-center">
+            <span className={cn("absolute left-0 transition-opacity duration-[250ms] ease-in-out", collapsed ? "pointer-events-none opacity-0" : "opacity-100")} aria-hidden={collapsed} inert={collapsed}>
+              <Logo to="/dashboard" />
+            </span>
+            <span className={cn("absolute left-0 transition-opacity duration-[250ms] ease-in-out", collapsed ? "opacity-100" : "pointer-events-none opacity-0")} aria-hidden={!collapsed} inert={!collapsed}>
+              <LogoMark to="/dashboard" />
+            </span>
+          </div>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
+                type="button"
                 aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                onClick={() => setCollapsed(!collapsed)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent"
+                aria-expanded={!collapsed}
+                onClick={toggleSidebar}
+                className="grid size-6 shrink-0 place-items-center rounded-md border border-sidebar-border bg-sidebar-accent/40 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+                {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
               </button>
             </TooltipTrigger>
             <TooltipContent
@@ -426,7 +450,7 @@ function ProfileMenu({
                   ? premium
                     ? "flex items-center rounded-full p-1 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     : "flex items-center gap-2 rounded-full border border-border bg-surface p-1 pr-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  : `group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${collapsed ? "justify-center" : ""}`
+                  : `group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${collapsed ? "justify-center px-0" : ""}`
               }
             >
               <span className="relative inline-flex">
@@ -448,8 +472,14 @@ function ProfileMenu({
                   </span>
                 )}
               </span>
-              {!compact && !collapsed && (
-                <div className="min-w-0 flex-1">
+              {!compact && (
+                <div
+                  aria-hidden={collapsed}
+                  className={cn(
+                    "min-w-0 flex-1 overflow-hidden transition-[max-width,opacity,visibility] duration-[250ms] ease-in-out",
+                    collapsed ? "invisible max-w-0 opacity-0" : "visible max-w-[12rem] opacity-100",
+                  )}
+                >
                   <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
                     <span className="min-w-0 truncate">{name}</span>
                     {premium && (

@@ -13,16 +13,17 @@ import {
   Settings,
   LogOut,
   Search,
-  PanelLeftClose,
-  PanelLeftOpen,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   Menu,
   CreditCard,
 } from "lucide-react";
-import { Logo } from "@/components/brand";
+import { Logo, LogoMark } from "@/components/brand";
 import { useQuery } from "@tanstack/react-query";
 import { profileQuery } from "@/lib/user-data";
 import { cn } from "@/lib/utils";
+import { ADMIN_SIDEBAR_KEY, useSidebarPreference } from "@/lib/use-candidate-sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -53,11 +54,31 @@ const GROUPS = [
 
 function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNavigate?: () => void; fill?: boolean }) {
   return (
-    <nav className={cn(fill ? "mt-3 flex min-h-0 flex-1 flex-col justify-between" : "mt-6 space-y-5")}>
+    <nav
+      className={cn(
+        "w-full min-w-0",
+        fill
+          ? "mt-3 flex min-h-0 flex-1 flex-col justify-between overflow-x-clip overflow-y-auto overscroll-contain"
+          : "mt-6 space-y-5",
+      )}
+    >
       {GROUPS.map((g) => (
-        <div key={g.label}>
-          {!collapsed && <p className={cn("px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground", fill ? "mb-1 h-3 leading-3" : "mb-1.5")}>{g.label}</p>}
-          <div className={cn(fill ? "flex flex-col gap-0.5" : "space-y-0.5")}>
+        <section key={g.label} className="w-full min-w-0">
+          {fill ? (
+            <p
+              aria-hidden={collapsed}
+              className={cn(
+                "relative mb-1 flex h-3 items-center px-2.5 text-[10px] leading-3 font-semibold uppercase tracking-widest text-muted-foreground transition-[opacity,width,margin,padding] duration-[250ms] ease-in-out",
+                collapsed && "mx-auto w-5 justify-center px-0",
+              )}
+            >
+              <span className={cn("min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-[250ms] ease-in-out", collapsed ? "opacity-0" : "opacity-100")}>{g.label}</span>
+              <span aria-hidden="true" className={cn("absolute inset-x-0 top-1/2 mx-auto h-px w-5 rounded-full bg-sidebar-border transition-opacity duration-[250ms] ease-in-out", collapsed ? "opacity-100" : "opacity-0")} />
+            </p>
+          ) : (
+            <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{g.label}</p>
+          )}
+          <div className={cn(fill ? "flex min-w-0 flex-col gap-0.5" : "space-y-0.5")}>
             {g.items.map(({ to, label, icon: Icon, ...rest }) => (
               <Tooltip key={to}>
                 <TooltipTrigger asChild>
@@ -65,11 +86,16 @@ function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNa
                     to={to}
                     onClick={onNavigate}
                     activeOptions={{ exact: "exact" in rest }}
-                    className={cn("flex items-center rounded-lg px-2.5 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent", fill ? "h-7.5" : "py-2", collapsed ? "justify-center gap-0" : "gap-2.5")}
+                    aria-label={collapsed ? label : undefined}
+                    className={cn(
+                      "relative flex min-w-0 items-center rounded-lg text-sm text-sidebar-foreground transition-[padding,gap,background-color,color] duration-[250ms] ease-in-out hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      fill ? "h-7.5" : "py-2",
+                      collapsed ? "justify-center gap-0 px-4" : "gap-2.5 px-2.5",
+                    )}
                     activeProps={{ className: "bg-sidebar-accent font-medium text-sidebar-accent-foreground" }}
                   >
                     <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
-                    <span className={cn("sidebar-navigation-label overflow-hidden whitespace-nowrap leading-5 transition-[max-width,opacity] duration-150", collapsed ? "max-w-0 opacity-0" : "max-w-[12rem] delay-150 opacity-100")}>
+                    <span className={cn("sidebar-navigation-label overflow-hidden whitespace-nowrap leading-5 transition-[max-width,opacity,visibility] duration-[250ms] ease-in-out", collapsed ? "invisible max-w-0 opacity-0" : "visible max-w-[12rem] opacity-100 delay-100")} aria-hidden={collapsed}>
                       {label}
                     </span>
                   </Link>
@@ -84,7 +110,7 @@ function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNa
               </Tooltip>
             ))}
           </div>
-        </div>
+        </section>
       ))}
     </nav>
   );
@@ -96,17 +122,19 @@ function AdminMenu({ signOut, compact }: { signOut: () => void; compact?: boolea
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button aria-label="Open admin menu" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button aria-label="Open admin menu" className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", compact && "justify-center px-0")}>
           <Avatar className="size-8"><AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">A</AvatarFallback></Avatar>
-          {!compact && (
-            <>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">Platform Admin</p>
-                <p className="truncate text-xs text-muted-foreground">Super admin</p>
-              </div>
-              <ChevronDown className="size-4 text-muted-foreground" />
-            </>
-          )}
+          <div
+            aria-hidden={compact}
+            className={cn(
+              "min-w-0 flex-1 overflow-hidden transition-[max-width,opacity,visibility] duration-[250ms] ease-in-out",
+              compact ? "invisible max-w-0 opacity-0" : "visible max-w-[12rem] opacity-100",
+            )}
+          >
+            <p className="truncate text-sm font-medium">Platform Admin</p>
+            <p className="truncate text-xs text-muted-foreground">Super admin</p>
+          </div>
+          {!compact && <ChevronDown className="size-4 text-muted-foreground" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="w-60">
@@ -124,20 +152,34 @@ function AdminMenu({ signOut, compact }: { signOut: () => void; compact?: boolea
 }
 
 export function AdminShell({ children, signOut }: { children: ReactNode; signOut: () => void }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const { collapsed, animate: animateSidebar, toggle: toggleSidebar } = useSidebarPreference(ADMIN_SIDEBAR_KEY);
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
     <TooltipProvider delayDuration={150}>
     <div className="flex h-dvh overflow-hidden bg-background">
-      <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r bg-sidebar px-3 py-2.5 transition-[width] md:flex", collapsed ? "w-16" : "w-60")}>
-        <div className={cn("flex h-9 shrink-0 items-center px-2", collapsed ? "justify-center" : "justify-between")}>
-          {!collapsed && <div className="flex items-center gap-2"><Logo to="/admin" /><span className="rounded border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Admin</span></div>}
+      <aside data-collapsed={collapsed} data-animate={animateSidebar} className="admin-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r bg-sidebar px-1.5 py-2.5 md:flex">
+        <div className={cn("flex h-9 shrink-0 items-center", collapsed ? "justify-between px-0" : "justify-between px-2")}>
+          <div className="relative flex h-7 min-w-0 flex-1 items-center">
+            <span className={cn("absolute left-0 flex items-center gap-2 transition-opacity duration-[250ms] ease-in-out", collapsed ? "pointer-events-none opacity-0" : "opacity-100")} aria-hidden={collapsed} inert={collapsed}>
+              <Logo to="/admin" />
+              <span className="rounded border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Admin</span>
+            </span>
+            <span className={cn("absolute left-0 transition-opacity duration-[250ms] ease-in-out", collapsed ? "opacity-100" : "pointer-events-none opacity-0")} aria-hidden={!collapsed} inert={!collapsed}>
+              <LogoMark to="/admin" />
+            </span>
+          </div>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)} className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent">
-                {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+              <button
+                type="button"
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                aria-expanded={!collapsed}
+                onClick={toggleSidebar}
+                className="grid size-6 shrink-0 place-items-center rounded-md border border-sidebar-border bg-sidebar-accent/40 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
               </button>
             </TooltipTrigger>
             <TooltipContent side="right" className="border border-border bg-popover text-popover-foreground shadow-soft">

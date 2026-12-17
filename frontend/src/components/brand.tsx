@@ -75,6 +75,26 @@ export function Logo({ to = "/" }: { to?: "/" | "/dashboard" | "/admin" | null }
   );
 }
 
+/** Cropped mark from the original CareerOS wordmark artwork for compact navigation. */
+export function LogoMark({ to = "/dashboard" }: { to?: "/dashboard" | "/admin" }) {
+  return (
+    <Link
+      to={to}
+      aria-label="CareerOS"
+      className="relative block size-6 shrink-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <img
+        src={careerosLogo}
+        alt=""
+        aria-hidden="true"
+        className="absolute left-[-22px] top-[-15px] max-w-none"
+        width={152}
+        height={53}
+      />
+    </Link>
+  );
+}
+
 export function Lifecycle({ active = 0, compact = false }: { active?: number; compact?: boolean }) {
   return (
     <ol className={cn("flex flex-wrap items-center gap-y-2", compact ? "gap-x-1" : "gap-x-2")}>
