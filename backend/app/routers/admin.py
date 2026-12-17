@@ -4,10 +4,13 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import case, func, select
 
-from app.models import Application, AuditLog, Company, Job, JobSource, PaymentRefund, PaymentTransaction, Profile, Subscription, User
+from app.models import Application, AuditLog, Company, Job, JobSource, PaymentRefund, PaymentTransaction, Profile, Skill, Subscription, User
 from app.routers import DB, AdminUser
 from app.schemas.company import AdminCompaniesPage, CompanyIn
 from app.schemas.job import AdminJobsPage, JobAdminUpdate, SourceAdminOut, SourceCreate, SourceUpdate, SyncResultOut
+from app.schemas.skill import AdminRoleCatalogOut
+from app.schemas.user import SUPPORTED_TARGET_ROLES
+from app.services.skill_service import ROLE_TEMPLATES, normalize_skill
 from app.services.subscription_service import is_premium_active
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -252,6 +255,46 @@ def company_page(
         .offset(offset)
     ).all()
     return {"items": items, "total": total, "limit": 10, "offset": offset}
+
+
+@router.get("/roles", response_model=AdminRoleCatalogOut)
+def role_catalog(admin: AdminUser, db: DB):
+    catalog_names = {
+        normalize_skill(name)
+        for name in db.scalars(select(Skill.name)).all()
+    }
+    roles = []
+    missing_catalog_skills: set[str] = set()
+    required_mappings = 0
+    preferred_mappings = 0
+    for role in sorted(SUPPORTED_TARGET_ROLES):
+        template = ROLE_TEMPLATES.get(role, {})
+        requirements = []
+        for skill, (level, importance, category) in template.items():
+            normalized = normalize_skill(skill)
+            in_catalog = normalized in catalog_names
+            if not in_catalog:
+                missing_catalog_skills.add(skill)
+            if importance == "REQUIRED":
+                required_mappings += 1
+            elif importance == "PREFERRED":
+                preferred_mappings += 1
+            requirements.append({
+                "skill": skill,
+                "level": level,
+                "importance": importance,
+                "category": category,
+                "in_catalog": in_catalog,
+            })
+        roles.append({"name": role, "requirements": requirements})
+    return {
+        "roles": roles,
+        "total_roles": len(roles),
+        "unique_skills": db.scalar(select(func.count(Skill.id))) or 0,
+        "required_mappings": required_mappings,
+        "preferred_mappings": preferred_mappings,
+        "missing_catalog_skills": sorted(missing_catalog_skills, key=str.casefold),
+    }
 
 
 @router.post("/companies", status_code=201)

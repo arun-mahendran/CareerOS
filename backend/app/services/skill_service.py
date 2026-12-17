@@ -29,6 +29,38 @@ ROLE_TEMPLATES: dict[str, dict[str, tuple[int, str, str]]] = {
         "Statistics": (65, "REQUIRED", "Core"), "Data Visualization": (70, "REQUIRED", "Core"),
         "Communication": (60, "PREFERRED", "Soft"),
     },
+    "Java Full Stack Developer": {
+        "Java": (75, "REQUIRED", "Core"), "Spring Boot": (75, "REQUIRED", "Frameworks"),
+        "SQL": (75, "REQUIRED", "Core"), "REST APIs": (75, "REQUIRED", "Core"),
+        "Data Structures": (50, "REQUIRED", "Core"), "React": (50, "REQUIRED", "Core"),
+        "Git": (50, "REQUIRED", "Developer Tools"), "Docker": (50, "REQUIRED", "Cloud and DevOps"),
+        "CI/CD": (25, "PREFERRED", "Cloud and DevOps"), "AWS": (25, "PREFERRED", "Cloud and DevOps"),
+    },
+    "Backend Developer": {
+        "Node.js": (75, "REQUIRED", "Core"), "REST APIs": (75, "REQUIRED", "Core"),
+        "SQL": (75, "REQUIRED", "Core"), "System Design": (65, "REQUIRED", "Advanced"),
+        "Testing": (65, "REQUIRED", "Quality"), "Data Structures": (50, "REQUIRED", "Core"),
+        "Git": (50, "REQUIRED", "Developer Tools"), "Docker": (50, "REQUIRED", "Cloud and DevOps"),
+        "Microservices": (50, "PREFERRED", "APIs and Architecture"),
+        "CI/CD": (25, "PREFERRED", "Cloud and DevOps"), "AWS": (25, "PREFERRED", "Cloud and DevOps"),
+    },
+    "Python Developer": {
+        "Python": (75, "REQUIRED", "Core"), "REST APIs": (75, "REQUIRED", "Core"),
+        "SQL": (50, "REQUIRED", "Core"), "Data Structures": (50, "REQUIRED", "Core"),
+        "Testing": (50, "REQUIRED", "Quality"), "Git": (50, "REQUIRED", "Developer Tools"),
+        "Docker": (50, "REQUIRED", "Cloud and DevOps"),
+        "CI/CD": (25, "PREFERRED", "Cloud and DevOps"), "AWS": (25, "PREFERRED", "Cloud and DevOps"),
+    },
+    "Data Engineer": {
+        "Python": (75, "REQUIRED", "Core"), "SQL": (75, "REQUIRED", "Core"),
+        "Apache Spark": (50, "REQUIRED", "Data and Messaging"),
+        "Apache Kafka": (50, "REQUIRED", "Data and Messaging"),
+        "Distributed Systems": (50, "REQUIRED", "APIs and Architecture"),
+        "Git": (50, "REQUIRED", "Developer Tools"), "Docker": (50, "REQUIRED", "Cloud and DevOps"),
+        "AWS": (50, "PREFERRED", "Cloud and DevOps"),
+        "Google Cloud": (50, "PREFERRED", "Cloud and DevOps"),
+        "CI/CD": (25, "PREFERRED", "Cloud and DevOps"),
+    },
 }
 
 ACTIONS = {

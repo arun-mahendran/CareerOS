@@ -40,3 +40,25 @@ class SkillGapOut(BaseModel):
     partial: list[SkillGapItemOut]
     missing: list[SkillGapItemOut]
     estimated_hours: int
+
+
+class AdminRoleSkillOut(BaseModel):
+    skill: str
+    level: int
+    importance: Literal["REQUIRED", "PREFERRED"]
+    category: str
+    in_catalog: bool
+
+
+class AdminRoleOut(BaseModel):
+    name: str
+    requirements: list[AdminRoleSkillOut]
+
+
+class AdminRoleCatalogOut(BaseModel):
+    roles: list[AdminRoleOut]
+    total_roles: int
+    unique_skills: int
+    required_mappings: int
+    preferred_mappings: int
+    missing_catalog_skills: list[str]

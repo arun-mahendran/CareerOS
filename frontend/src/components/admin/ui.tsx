@@ -8,7 +8,7 @@ import {
 import { cn } from "@/lib/utils";
 import { adminPageEntries, adminResultRange } from "@/lib/admin-pagination";
 
-export function AdminPage({ title, sub, crumbs = [], right, children, live = false }: { title: string; sub?: string; crumbs?: { label: string; to?: string }[]; right?: ReactNode; children: ReactNode; live?: boolean }) {
+export function AdminPage({ title, titleClassName, sub, crumbs = [], right, children, live = false }: { title: string; titleClassName?: string; sub?: string; crumbs?: { label: string; to?: string }[]; right?: ReactNode; children: ReactNode; live?: boolean }) {
   return (
     <div className="animate-rise">
       <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1 text-xs text-muted-foreground">
@@ -22,7 +22,7 @@ export function AdminPage({ title, sub, crumbs = [], right, children, live = fal
       </nav>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <h1 className={cn("text-2xl font-semibold tracking-tight", titleClassName)}>{title}</h1>
           {sub && <p className="mt-1 text-sm text-muted-foreground">{sub}</p>}
         </div>
         {right}

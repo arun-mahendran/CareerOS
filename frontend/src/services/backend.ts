@@ -721,6 +721,22 @@ export type AdminJobsResponse = {
   limit: number;
   offset: number;
 };
+export type AdminRoleSkill = {
+  skill: string;
+  level: number;
+  importance: "REQUIRED" | "PREFERRED";
+  category: string;
+  in_catalog: boolean;
+};
+export type AdminRole = { name: string; requirements: AdminRoleSkill[] };
+export type AdminRoleCatalog = {
+  roles: AdminRole[];
+  total_roles: number;
+  unique_skills: number;
+  required_mappings: number;
+  preferred_mappings: number;
+  missing_catalog_skills: string[];
+};
 export type AdminPaymentMode = "LIVE" | "TEST" | "UNCLASSIFIED";
 export type AdminPaymentTotals = {
   paid_paise: number;
@@ -777,6 +793,7 @@ export const admin = {
   companies: () => request<CompanyRecord[]>("/admin/companies"),
   companyPage: (query: { offset: number; q?: string }) =>
     request<AdminCompaniesPage>("/admin/companies/page", { query }),
+  roleCatalog: () => request<AdminRoleCatalog>("/admin/roles"),
   jobs: (query: { limit: 25 | 50 | 100; offset: number; q?: string; status?: string }) =>
     request<AdminJobsResponse>("/admin/jobs", { query }),
   payments: (query: {
