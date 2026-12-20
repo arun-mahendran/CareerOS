@@ -360,7 +360,7 @@ function Landing() {
                 <PricingCard
                   key={plan.id}
                   premium={plan.id === "PREMIUM"}
-                  title={plan.id === "PREMIUM" ? `CareerOS ${plan.name}` : plan.name}
+                  title={`CareerOS ${plan.name}`}
                   description={plan.description}
                   price={plan.priceLabel}
                   {...(plan.intervalLabel ? { interval: plan.intervalLabel } : {})}

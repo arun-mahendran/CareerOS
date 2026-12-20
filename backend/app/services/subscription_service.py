@@ -148,9 +148,14 @@ def plan_payload(settings: Settings | None = None) -> list[dict]:
             "billing_interval": None,
             "analysis_limit": config.FREE_RESUME_ANALYSIS_CREDITS,
             "features": [
-                f"{config.FREE_RESUME_ANALYSIS_CREDITS} resume analyses",
+                f"{config.FREE_RESUME_ANALYSIS_CREDITS} free resume analyses",
                 "Resume editing and downloads",
-                "Resume history",
+                "Resume version history",
+                "Job discovery and company insights",
+                "General skill gap analysis",
+                "Learning roadmap and resources",
+                "Application tracking",
+                "Interview scheduling and reminders",
             ],
         },
         {
@@ -161,11 +166,10 @@ def plan_payload(settings: Settings | None = None) -> list[dict]:
             "billing_interval": "month",
             "analysis_limit": None,
             "features": [
-                "Unlimited resume analysis",
-                "Advanced ATS analysis",
-                "AI resume content enhancement",
-                "Job-specific resume optimization",
-                "Detailed skill gap analysis",
+                "Everything in Free",
+                "Unlimited AI resume analysis",
+                "Job-specific skill gap analysis",
+                "Personalized company compatibility",
             ],
         },
     ]

@@ -249,20 +249,25 @@ function Premium() {
         </section>
       )}
 
-      <div className="grid max-w-4xl gap-4 md:grid-cols-2">
+      <div className="grid max-w-4xl items-stretch gap-4 md:grid-cols-2">
         <PlanCard
           title={free?.name ?? "Free"}
-          price="Free"
+          price={free ? priceLabel(free.price_paise, free.currency) : "₹0"}
           current={status?.plan === "FREE"}
           features={
             free?.features ?? [
-              "3 resume analyses",
+              "3 free resume analyses",
               "Resume editing and downloads",
-              "Resume history",
+              "Resume version history",
+              "Job discovery and company insights",
+              "General skill gap analysis",
+              "Learning roadmap and resources",
+              "Application tracking",
+              "Interview scheduling and reminders",
             ]
           }
         />
-        <section className="rounded-2xl border border-amber-400/80 bg-gradient-to-br from-amber-50/80 via-card to-white p-6 shadow-[0_8px_28px_-16px_rgba(217,119,6,0.55)] dark:from-amber-400/10 dark:via-card dark:to-card">
+        <section className="flex h-full flex-col rounded-2xl border border-amber-400/80 bg-gradient-to-br from-amber-50/80 via-card to-white p-6 shadow-[0_8px_28px_-16px_rgba(217,119,6,0.55)] dark:from-amber-400/10 dark:via-card dark:to-card">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
@@ -272,23 +277,22 @@ function Premium() {
                 {premium ? priceLabel(premium.price_paise, premium.currency) : "—"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                One-time payment · one month of access · no automatic renewal
+                One-time payment · One month of access · No automatic renewal
               </p>
             </div>
             {status?.plan === "PREMIUM" ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300">
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300/70 bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300">
                 <Crown className="size-3.5" aria-hidden="true" /> Current plan
               </span>
             ) : null}
           </div>
-          <ul className="mt-5 space-y-3 text-sm">
+          <ul className="mt-5 flex-1 space-y-3 text-sm">
             {(
               premium?.features ?? [
-                "Unlimited resume analysis",
-                "Advanced ATS analysis",
-                "AI resume content enhancement",
-                "Job-specific resume optimization",
-                "Detailed skill gap analysis",
+                "Everything in Free",
+                "Unlimited AI resume analysis",
+                "Job-specific skill gap analysis",
+                "Personalized company compatibility",
               ]
             ).map((feature) => (
               <li key={feature} className="flex items-start gap-2">
@@ -382,19 +386,20 @@ function PlanCard({
   features: string[];
 }) {
   return (
-    <section className="rounded-2xl border bg-card p-6 shadow-soft">
+    <section className="flex h-full flex-col rounded-2xl border bg-card p-6 shadow-soft">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs text-muted-foreground">CareerOS {title}</p>
           <h2 className="mt-1 font-display text-2xl font-bold">{price}</h2>
         </div>
         {current && (
-          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
             Current plan
           </span>
         )}
       </div>
-      <ul className="mt-5 space-y-3 text-sm">
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">Free forever</p>
+      <ul className="mt-5 flex-1 space-y-3 text-sm">
         {features.map((feature) => (
           <li key={feature} className="flex items-start gap-2">
             <Check className="mt-0.5 size-4 shrink-0 text-primary" />

@@ -218,8 +218,18 @@ it("renders landing pricing without plan requests on mount, remount, or pricing 
   expect(
     await screen.findByRole("heading", { name: "Invest in your next career move." }),
   ).toBeVisible();
+  expect(screen.getByRole("heading", { name: "CareerOS Free" })).toBeVisible();
+  expect(screen.getByText("\u20b90")).toBeVisible();
   expect(screen.getByRole("heading", { name: "CareerOS Premium" })).toBeVisible();
   expect(screen.getByText("\u20b999")).toBeVisible();
+  expect(screen.getByText("3 free resume analyses")).toBeVisible();
+  expect(screen.getByText("Interview scheduling and reminders")).toBeVisible();
+  expect(screen.getByText("Unlimited AI resume analysis")).toBeVisible();
+  expect(screen.getByText("Job-specific skill gap analysis")).toBeVisible();
+  expect(screen.getByText("Personalized company compatibility")).toBeVisible();
+  expect(screen.queryByText("Advanced ATS analysis")).toBeNull();
+  expect(screen.queryByText("Job-specific resume optimization")).toBeNull();
+  expect(screen.queryByText("AI resume content enhancement")).toBeNull();
   expect(calls.filter((call) => call.includes("/subscription/plans"))).toHaveLength(0);
 
   const pricingLink = document.querySelector('a[href="#pricing"]');

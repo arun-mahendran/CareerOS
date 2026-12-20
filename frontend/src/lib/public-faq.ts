@@ -12,12 +12,12 @@ export const PUBLIC_LANDING_FAQS: readonly PublicFaqItem[] = [
   {
     question: "Is CareerOS free to use?",
     answer:
-      "Free includes a default allowance of three resume analyses, resume editing and downloads, resume history, and General Role Skill Gap Analysis. You can start without a Premium payment.",
+      "CareerOS Free is free forever and includes three free resume analyses, resume editing and downloads, resume version history, job discovery and company insights, general skill gap analysis, learning roadmaps and resources, application tracking, and interview scheduling and reminders.",
   },
   {
     question: "What is included in CareerOS Premium?",
     answer:
-      "Premium costs ₹99 for one month and adds unlimited resume analyses, advanced ATS analysis, AI resume content enhancement, job-specific resume optimization, and Premium Job-Specific Skill Gap Analysis. Job-specific tools can compare your resume or skills with a selected listing.",
+      "Premium costs ₹99 as a one-time payment for one month of access with no automatic renewal. It includes everything in Free, unlimited AI resume analysis, job-specific skill gap analysis, and personalized company compatibility. Free resume analyses can also include a target role or job description.",
   },
   {
     question: "Does Premium renew automatically?",

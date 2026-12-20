@@ -364,8 +364,24 @@ def test_concurrent_reservations_cannot_exceed_free_allowance(ctx):
 def test_plan_price_is_fixed_and_free_allowance_is_configurable():
     plans = plan_payload(SimpleNamespace(FREE_RESUME_ANALYSIS_CREDITS=4))
     assert plans[0]["analysis_limit"] == 4
+    assert plans[0]["features"] == [
+        "4 free resume analyses",
+        "Resume editing and downloads",
+        "Resume version history",
+        "Job discovery and company insights",
+        "General skill gap analysis",
+        "Learning roadmap and resources",
+        "Application tracking",
+        "Interview scheduling and reminders",
+    ]
     assert plans[1]["price_paise"] == PREMIUM_PRICE_PAISE == 9900
     assert plans[1]["currency"] == "INR"
+    assert plans[1]["features"] == [
+        "Everything in Free",
+        "Unlimited AI resume analysis",
+        "Job-specific skill gap analysis",
+        "Personalized company compatibility",
+    ]
 
 
 def test_checkout_fails_closed_without_provider_credentials(ctx, monkeypatch):
