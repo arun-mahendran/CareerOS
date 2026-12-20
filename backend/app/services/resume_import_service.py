@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 from docx import Document
 from pypdf import PdfReader
 
-MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_FILE_BYTES = 3 * 1024 * 1024
 MAX_TEXT_CHARS = 100_000
 MAX_PDF_PAGES = 30
 MAX_DOCX_ENTRIES = 500
@@ -116,7 +116,7 @@ def extract_text(payload: bytes, filename: str) -> str:
     if not payload:
         raise ResumeImportError("Choose a PDF or DOCX file to import.")
     if len(payload) > MAX_FILE_BYTES:
-        raise ResumeImportError("The file is larger than the 5 MB limit.")
+        raise ResumeImportError("The file is larger than the 3 MB limit.")
     suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if suffix not in {"pdf", "docx"}:
         raise ResumeImportError("Choose a PDF or DOCX file.")

@@ -79,6 +79,7 @@ import {
   type ResumeImportDraft,
 } from "@/lib/resume/service";
 import { exportDocx, exportPdf } from "@/lib/resume/export";
+import { getResumeImportFileError } from "@/lib/resume/import-validation";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -300,15 +301,10 @@ function ResumeList() {
   const chooseImportFile = (file?: File) => {
     setImportError("");
     if (!file) return;
-    if (!/\.(pdf|docx)$/i.test(file.name)) {
+    const fileError = getResumeImportFileError(file);
+    if (fileError) {
       setImportFile(null);
-      setImportError("Choose a PDF or DOCX file.");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setImportFile(null);
-      setImportError("The file is larger than the 5 MB limit.");
+      setImportError(fileError);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -381,7 +377,7 @@ function ResumeList() {
               >
                 <Upload className="mb-2 size-6 text-primary" />
                 <span className="text-sm font-medium">Drop your resume here or <span className="text-primary underline">browse files</span></span>
-                <span className="mt-1 text-xs text-muted-foreground">PDF or DOCX · up to 5 MB</span>
+                <span className="mt-1 text-xs text-muted-foreground">PDF or DOCX · up to 3 MB</span>
               </div>
               {importFile && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2.5"><FileText className="size-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{importFile.name}</p><p className="text-xs text-muted-foreground">{formatFileSize(importFile.size)}</p></div><button type="button" className={cn(btn, "p-1.5")} onClick={() => { setImportFile(null); setImportError(""); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove selected file"><X className="size-4" /></button><button type="button" className="text-xs font-medium text-primary underline" onClick={() => fileInputRef.current?.click()}>Replace</button></div>}
               {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}

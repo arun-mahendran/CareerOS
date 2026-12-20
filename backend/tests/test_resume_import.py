@@ -16,6 +16,7 @@ from app.core.database import Base, get_db
 from app.core.security import get_current_user
 from app.models import ResumeDocument, User
 from app.routers import data as data_router
+from app.services.resume_import_service import MAX_FILE_BYTES
 
 
 def pdf_bytes(text: str) -> bytes:
@@ -37,6 +38,18 @@ def docx_bytes(text: str) -> bytes:
     stream = BytesIO()
     document.save(stream)
     return stream.getvalue()
+
+
+def docx_bytes_at_size(text: str, size: int) -> bytes:
+    stream = BytesIO(docx_bytes(text))
+    base_size = len(stream.getvalue())
+    padding_name = "careeros-padding.bin"
+    padding_overhead = 30 + len(padding_name.encode()) + 46 + len(padding_name.encode())
+    with zipfile.ZipFile(stream, "a", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr(padding_name, b"x" * (size - base_size - padding_overhead))
+    result = stream.getvalue()
+    assert len(result) == size
+    return result
 
 
 @pytest.fixture
@@ -115,9 +128,34 @@ def test_unsupported_and_corrupt_documents_are_rejected(ctx, filename, contents,
     assert message in response.text
 
 
-def test_oversized_document_is_rejected_before_extraction(ctx):
-    response = ctx.client.post("/api/v1/data/resumes/import/parse", files={"upload": ("resume.docx", b"x" * (5 * 1024 * 1024 + 1), "application/octet-stream")})
+@pytest.mark.parametrize(("filename", "payload"), [
+    ("resume.pdf", lambda: pdf_bytes("Asha Example\nSoftware Engineer")),
+    ("resume.docx", lambda: docx_bytes_at_size("Asha Example\nSoftware Engineer", MAX_FILE_BYTES)),
+])
+def test_document_at_exact_3_mib_limit_is_accepted(ctx, filename, payload):
+    contents = payload()
+    assert len(contents) <= MAX_FILE_BYTES
+    if filename.endswith(".pdf"):
+        contents += b" " * (MAX_FILE_BYTES - len(contents))
+    response = ctx.client.post(
+        "/api/v1/data/resumes/import/parse",
+        files={"upload": (filename, contents, "application/octet-stream")},
+    )
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("filename", ["resume.pdf", "resume.docx"])
+def test_oversized_document_is_rejected_before_extraction(ctx, monkeypatch, filename):
+    async def fail_if_extracted(*_args, **_kwargs):
+        raise AssertionError("oversized document must be rejected before extraction")
+
+    monkeypatch.setattr(data_router, "parse_resume", fail_if_extracted)
+    response = ctx.client.post(
+        "/api/v1/data/resumes/import/parse",
+        files={"upload": (filename, b"x" * (MAX_FILE_BYTES + 1), "application/octet-stream")},
+    )
     assert response.status_code == 413
+    assert "3 MB limit" in response.text
 
 
 def test_import_rate_limit_is_technical_and_per_authenticated_user(ctx):

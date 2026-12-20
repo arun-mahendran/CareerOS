@@ -53,12 +53,12 @@ async def parse_resume_upload(request: Request, user: CurrentUser, upload: Uploa
     try:
         content_length = request.headers.get("content-length")
         if content_length and content_length.isdigit() and int(content_length) > MAX_FILE_BYTES + 64 * 1024:
-            raise HTTPException(413, "The file is larger than the 5 MB limit.")
+            raise HTTPException(413, "The file is larger than the 3 MB limit.")
         if upload.size is not None and upload.size > MAX_FILE_BYTES:
-            raise HTTPException(413, "The file is larger than the 5 MB limit.")
+            raise HTTPException(413, "The file is larger than the 3 MB limit.")
         payload = await upload.read(MAX_FILE_BYTES + 1)
         if len(payload) > MAX_FILE_BYTES:
-            raise HTTPException(413, "The file is larger than the 5 MB limit.")
+            raise HTTPException(413, "The file is larger than the 3 MB limit.")
         try:
             parsed = await parse_resume(payload, upload.filename or "")
         except ResumeImportError as exc:
