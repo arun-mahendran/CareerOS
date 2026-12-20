@@ -8,6 +8,7 @@ import {
   EyeOff,
   KeyRound,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -293,7 +294,14 @@ function ProfileContent() {
             <CardContent className="flex flex-1 flex-col gap-3">
               <div className="flex items-center justify-between gap-4">
                 <span className="text-sm text-muted-foreground">Current plan</span>
-                <Badge variant={planVariant}>{planLabel}</Badge>
+                {plan === "PREMIUM" ? (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300/70 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300">
+                    <Sparkles className="size-2.5" aria-hidden="true" />
+                    Premium
+                  </span>
+                ) : (
+                  <Badge variant={planVariant}>{planLabel}</Badge>
+                )}
               </div>
               <InfoRow
                 label="Member since"

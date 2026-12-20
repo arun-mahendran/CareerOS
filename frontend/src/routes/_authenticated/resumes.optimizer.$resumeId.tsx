@@ -316,10 +316,11 @@ function ResumeOptimizerPage() {
                 <h1 className="text-2xl font-bold md:text-3xl">Resume Analysis</h1>
                 {subscriptionQuery.data?.plan === "PREMIUM" && (
                   <button
-                    className="rounded-full border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex items-center gap-0.5 rounded-full border border-amber-300/70 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300"
                     onClick={() => navigate({ to: "/premium" })}
                     aria-label="Premium · Unlimited. Manage plan"
                   >
+                    <Sparkles className="size-3" aria-hidden="true" />
                     Premium · Unlimited
                   </button>
                 )}
