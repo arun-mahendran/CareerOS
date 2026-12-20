@@ -25,6 +25,7 @@ const ROLE_HINTS: Record<string, string> = {
 export function Editor({ data: d, set, step, role }: { data: ResumeData; set: Set; step: number; role: string }) {
   const keys = STEP_SECTIONS[step] ?? [];
   const [open, setOpen] = useState<Key | null>(keys[0] ?? null);
+  const [sourceOpen, setSourceOpen] = useState(true);
   const done = sectionDone(d);
   const toggle = (k: Key) => setOpen(open === k ? null : k);
   const visible = keys.filter((k) => !(OPTIONAL_SECTIONS as Key[]).includes(k) || !d.hidden.includes(k as SectionKey));
@@ -212,6 +213,12 @@ export function Editor({ data: d, set, step, role }: { data: ResumeData; set: Se
   return (
     <div className="space-y-3">
       {visible.map((k) => render[k]())}
+      {step === 0 && d.imported_unmapped && (
+        <SectionCard icon={AlignLeft} title="Imported source text" done={1} open={sourceOpen} onToggle={() => setSourceOpen((value) => !value)}>
+          <p className="mb-2 text-xs text-muted-foreground">Original extracted text is retained here for anything the importer could not place confidently. Review it and copy useful details into the resume fields above.</p>
+          <Area label="Source text" rows={8} value={d.imported_unmapped} onChange={(value) => set((x) => ({ ...x, imported_unmapped: value }))} />
+        </SectionCard>
+      )}
       {addable.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild><button type="button" className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed py-3 text-sm text-muted-foreground hover:border-primary/40 hover:text-primary"><Plus className="size-4" /> Add section</button></DropdownMenuTrigger>

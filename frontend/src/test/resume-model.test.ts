@@ -8,7 +8,7 @@ import {
   MAX_ANALYSIS_ROLE_LENGTH,
   resumeExceedsAnalysisLimit,
 } from "@/lib/resume/analysis";
-import { atsReadiness, emptyResume } from "@/lib/resume/model";
+import { atsReadiness, emptyResume, normalize } from "@/lib/resume/model";
 import {
   buildResumeVersionHistory,
   nextResumeVersion,
@@ -39,6 +39,13 @@ const measurements = (heights: number[]): ResumeMeasurements => ({
       blocks: measuredBlocks(heights),
     },
   ],
+});
+
+describe("imported resume source text", () => {
+  it("survives normalization so uncertain extracted content remains reviewable", () => {
+    const data = normalize({ ...emptyResume(), imported_unmapped: "Original source line" }, emptyResume());
+    expect(data.imported_unmapped).toBe("Original source line");
+  });
 });
 
 describe("resume version history", () => {

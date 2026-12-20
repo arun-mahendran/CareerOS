@@ -11,9 +11,13 @@ ignored, so one user can never read or change another user's records. Only white
 """
 
 from datetime import date, datetime
+import json
+import time
+from collections import defaultdict, deque
 from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Body, HTTPException, Request, status
+from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile, status
 from sqlalchemy import asc, delete, desc, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -24,9 +28,80 @@ from app.models import (
 )
 from app.routers import DB, CurrentUser
 from app.schemas.user import SUPPORTED_TARGET_ROLES
+from app.services.resume_import_service import MAX_FILE_BYTES, ResumeImportError, parse_resume
 from app.utils import utcnow
 
 router = APIRouter(prefix="/data", tags=["Workspace data"])
+_resume_import_attempts: dict[str, deque[float]] = defaultdict(deque)
+_IMPORT_LIMIT = 6
+_IMPORT_WINDOW_SECONDS = 60
+
+
+def _check_resume_import_rate(user_id: str) -> None:
+    now = time.monotonic()
+    attempts = _resume_import_attempts[user_id]
+    while attempts and now - attempts[0] >= _IMPORT_WINDOW_SECONDS:
+        attempts.popleft()
+    if len(attempts) >= _IMPORT_LIMIT:
+        raise HTTPException(429, "Too many resume imports. Please try again in a minute.")
+    attempts.append(now)
+
+
+@router.post("/resumes/import/parse")
+async def parse_resume_upload(request: Request, user: CurrentUser, upload: UploadFile = File(...)):
+    _check_resume_import_rate(user.id)
+    try:
+        content_length = request.headers.get("content-length")
+        if content_length and content_length.isdigit() and int(content_length) > MAX_FILE_BYTES + 64 * 1024:
+            raise HTTPException(413, "The file is larger than the 5 MB limit.")
+        if upload.size is not None and upload.size > MAX_FILE_BYTES:
+            raise HTTPException(413, "The file is larger than the 5 MB limit.")
+        payload = await upload.read(MAX_FILE_BYTES + 1)
+        if len(payload) > MAX_FILE_BYTES:
+            raise HTTPException(413, "The file is larger than the 5 MB limit.")
+        try:
+            parsed = await parse_resume(payload, upload.filename or "")
+        except ResumeImportError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"data": parsed.data, "warnings": parsed.warnings, "unmapped_content": parsed.unmapped_content}
+    finally:
+        await upload.close()
+
+
+@router.post("/resumes/import/save", status_code=status.HTTP_201_CREATED)
+def save_imported_resume(user: CurrentUser, db: DB, body: dict = Body(...)):
+    """Create only after review; the client UUID makes retries idempotent per owner."""
+    try:
+        request_id = str(UUID(str(body.get("id", ""))))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(422, "Invalid import request.") from None
+    existing = db.scalar(select(ResumeDocument).where(ResumeDocument.id == request_id))
+    if existing:
+        if existing.user_id != user.id:
+            raise HTTPException(409, "This import request cannot be used.")
+        return [_row(existing)]
+    raw_data = body.get("data")
+    if not isinstance(raw_data, dict) or len(json.dumps(raw_data, ensure_ascii=False)) > 300_000:
+        raise HTTPException(422, "The imported resume content is invalid or too large.")
+    role = body.get("target_role")
+    if role is not None and (not isinstance(role, str) or len(role) > 160):
+        raise HTTPException(422, "Target role is invalid.")
+    role = role.strip() or None if isinstance(role, str) else None
+    _lock_resume_names(db, user.id)
+    title = _next_resume_title(db, user.id, role)
+    values = _clean("resumes", {"title": title, "target_role": role, "template": "ats", "target_job_id": None, "data": raw_data}, ResumeDocument, RESOURCES["resumes"][1])
+    obj = ResumeDocument(**values, id=request_id, user_id=user.id)
+    db.add(obj)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(ResumeDocument).where(ResumeDocument.id == request_id, ResumeDocument.user_id == user.id))
+        if existing:
+            return [_row(existing)]
+        raise HTTPException(409, "This resume could not be saved. Please try again.") from None
+    db.refresh(obj)
+    return [_row(obj)]
 
 
 def _normalized_resume_title(value: Any) -> str:

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { isMaintenanceRejection } from "@/services/api";
+import { USE_API } from "@/services/backend";
 import {
   AlertCircle,
   Check,
@@ -26,6 +27,8 @@ import {
   Sparkles,
   Target,
   Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import {
@@ -68,9 +71,12 @@ import {
 import {
   createResume,
   deleteResume,
+  parseResumeImport,
   resumesQuery,
   saveResume,
+  saveResumeImport,
   type ResumeRecord,
+  type ResumeImportDraft,
 } from "@/lib/resume/service";
 import { exportDocx, exportPdf } from "@/lib/resume/export";
 import { cn } from "@/lib/utils";
@@ -165,6 +171,16 @@ function ResumeList() {
   const [renaming, setRenaming] = useState<ResumeRecord | null>(null);
   const [deleting, setDeleting] = useState<ResumeRecord | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importDraft, setImportDraft] = useState<ResumeImportDraft | null>(null);
+  const [importData, setImportData] = useState<ResumeData | null>(null);
+  const [importRole, setImportRole] = useState(profile?.target_role ?? "");
+  const [importRequestId, setImportRequestId] = useState("");
+  const [importError, setImportError] = useState("");
+  const [importStep, setImportStep] = useState(0);
+  const [draggingFile, setDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newTitleError, setNewTitleError] = useState("");
   const [newRole, setNewRole] = useState(profile?.target_role ?? "");
@@ -238,6 +254,70 @@ function ResumeList() {
       }
     },
   });
+  const parseImport = useMutation({
+    mutationFn: (file: File) => parseResumeImport(file),
+    onSuccess: (draft) => {
+      setImportDraft(draft);
+      setImportData({ ...draft.data, imported_unmapped: draft.unmapped_content });
+      setImportRequestId(crypto.randomUUID());
+      setImportStep(0);
+      setImportError("");
+    },
+    onError: (error) => setImportError(error instanceof Error ? error.message : "We couldn't read this file. Try another PDF or DOCX."),
+  });
+  const saveImport = useMutation({
+    mutationFn: () => {
+      if (!importData || !importRequestId) throw new Error("Review the imported resume before saving.");
+      return saveResumeImport({ id: importRequestId, target_role: importRole.trim() || null, data: importData });
+    },
+    onSuccess: (record) => {
+      void qc.invalidateQueries({ queryKey: ["resumes"] });
+      setImportDialogOpen(false);
+      setImportFile(null);
+      setImportDraft(null);
+      setImportData(null);
+      setImportError("");
+      setImportRequestId("");
+      toast.success("Resume imported successfully.");
+      open(record.id);
+    },
+    onError: (error) => {
+      if (!isMaintenanceRejection(error)) setImportError(error instanceof Error ? error.message : "Couldn't save the imported resume. Try again.");
+    },
+  });
+  const closeImport = (nextOpen: boolean) => {
+    if (!nextOpen && (parseImport.isPending || saveImport.isPending)) return;
+    setImportDialogOpen(nextOpen);
+    if (!nextOpen) {
+      setImportFile(null);
+      setImportDraft(null);
+      setImportData(null);
+      setImportError("");
+      setImportRequestId("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+  const chooseImportFile = (file?: File) => {
+    setImportError("");
+    if (!file) return;
+    if (!/\.(pdf|docx)$/i.test(file.name)) {
+      setImportFile(null);
+      setImportError("Choose a PDF or DOCX file.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImportFile(null);
+      setImportError("The file is larger than the 5 MB limit.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    setImportFile(file);
+    setImportDraft(null);
+    setImportData(null);
+    setImportRequestId("");
+  };
+  const formatFileSize = (size: number) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`;
   const newResume = () => {
     const role = profile?.target_role ?? "";
     setNewRole(role);
@@ -264,16 +344,62 @@ function ResumeList() {
         title="My Resumes"
         sub="Your role-specific documents, versions and recent work."
         right={
-          <button onClick={newResume} disabled={create.isPending} className={btnPrimary}>
-            {create.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Plus className="size-4" />
-            )}{" "}
-            New resume
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => { setImportRole(profile?.target_role ?? ""); setImportDialogOpen(true); }} disabled={create.isPending} className={btn}>
+              <Upload className="size-4" /> Import Resume
+            </button>
+            <button onClick={newResume} disabled={create.isPending} className={btnPrimary}>
+              {create.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} New resume
+            </button>
+          </div>
         }
       />
+
+      <Dialog open={importDialogOpen} onOpenChange={closeImport}>
+        <DialogContent className={importDraft ? "h-[90vh] max-w-5xl overflow-y-auto" : "max-w-lg"}>
+          <DialogHeader>
+            <DialogTitle>{importDraft ? "Review imported resume" : "Import your resume"}</DialogTitle>
+            {!importDraft && <p className="text-sm text-muted-foreground">Upload an existing resume to create an editable CareerOS resume.</p>}
+          </DialogHeader>
+          {!USE_API ? (
+            <div role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground">
+              Resume import requires the CareerOS API service, which is not configured for this workspace.
+            </div>
+          ) : !importDraft ? (
+            <div className="space-y-4">
+              <input ref={fileInputRef} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={(event) => chooseImportFile(event.target.files?.[0])} aria-label="Choose a PDF or DOCX resume" />
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Choose or drop a PDF or DOCX resume"
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileInputRef.current?.click(); } }}
+                onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }}
+                onDragLeave={() => setDraggingFile(false)}
+                onDrop={(event) => { event.preventDefault(); setDraggingFile(false); chooseImportFile(event.dataTransfer.files[0]); }}
+                className={cn("flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", draggingFile ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/40")}
+              >
+                <Upload className="mb-2 size-6 text-primary" />
+                <span className="text-sm font-medium">Drop your resume here or <span className="text-primary underline">browse files</span></span>
+                <span className="mt-1 text-xs text-muted-foreground">PDF or DOCX · up to 5 MB</span>
+              </div>
+              {importFile && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2.5"><FileText className="size-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{importFile.name}</p><p className="text-xs text-muted-foreground">{formatFileSize(importFile.size)}</p></div><button type="button" className={cn(btn, "p-1.5")} onClick={() => { setImportFile(null); setImportError(""); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove selected file"><X className="size-4" /></button><button type="button" className="text-xs font-medium text-primary underline" onClick={() => fileInputRef.current?.click()}>Replace</button></div>}
+              {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
+              <div className="flex justify-end gap-2"><button type="button" className={btn} onClick={() => closeImport(false)} disabled={parseImport.isPending}>Cancel</button><button type="button" className={btnPrimary} onClick={() => importFile && parseImport.mutate(importFile)} disabled={!importFile || parseImport.isPending}>{parseImport.isPending ? <><Loader2 className="size-4 animate-spin" /> Processing resume…</> : "Import Resume"}</button></div>
+            </div>
+          ) : importData ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">Review the extracted information and correct anything that needs attention. Nothing is saved until you confirm.</p>
+              {importDraft.warnings.length > 0 && <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"><p className="mb-1 font-medium">Please review these fields</p><ul className="list-inside list-disc space-y-1">{importDraft.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div>}
+              <label className="block text-xs font-medium">Target role<select value={importRole} onChange={(event) => setImportRole(event.target.value)} className={cn(inputCls, "mt-1.5")}><option value="">General resume</option>{[...new Set([profile?.target_role, ...jobs.map((job) => job.title)].filter((role): role is string => Boolean(role)))].map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
+              <div className="flex flex-wrap gap-2 border-b pb-3">{["Personal details", "Experience & projects", "Skills & education"].map((label, index) => <button key={label} type="button" aria-pressed={importStep === index} className={cn("rounded-full px-3 py-1.5 text-xs font-medium", importStep === index ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")} onClick={() => setImportStep(index)}>{label}</button>)}</div>
+              <Editor key={importStep} data={importData} set={(update) => setImportData((current) => current ? update(current) : current)} step={importStep} role={importRole} />
+              {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
+              <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background py-3"><button type="button" className={btn} onClick={() => closeImport(false)} disabled={saveImport.isPending}>Cancel</button><button type="button" className={btnPrimary} onClick={() => saveImport.mutate()} disabled={saveImport.isPending}>{saveImport.isPending ? <><Loader2 className="size-4 animate-spin" /> Saving…</> : "Save and open resume"}</button></div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="max-w-md">

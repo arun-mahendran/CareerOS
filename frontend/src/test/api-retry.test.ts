@@ -49,6 +49,19 @@ describe("API query retry policy", () => {
     });
   });
 
+  it("sends multipart uploads without overriding the browser boundary header", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ data: {}, warnings: [], unmapped_content: "" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const body = new FormData();
+    body.append("upload", new File(["resume"], "resume.pdf", { type: "application/pdf" }));
+
+    await request("/data/resumes/import/parse", { method: "POST", body, auth: false });
+
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(options.body).toBe(body);
+    expect(options.headers).not.toHaveProperty("Content-Type");
+  });
+
   it("preserves the assistant timeout message from a 504 response", async () => {
     vi.stubGlobal(
       "fetch",

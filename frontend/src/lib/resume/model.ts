@@ -28,6 +28,8 @@ export type ResumeData = {
   /** Entry ids left out of this version (e.g. when tailoring to a job). */
   exclude?: string[];
   studio?: { sourceResumeId: string; previousResumeId: string; version: number; changes: ResumeStudioChange[] };
+  /** Original extracted text retained for user review when the deterministic mapper is uncertain. */
+  imported_unmapped?: string;
 };
 
 export const SECTION_LABELS: Record<SectionKey, string> = {

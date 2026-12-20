@@ -20,6 +20,27 @@ export type ResumeCreateInput = Partial<Omit<ResumeRecord, "id" | "updated_at">>
   auto_name?: boolean;
 };
 
+export type ResumeImportDraft = { data: ResumeData; warnings: string[]; unmapped_content: string };
+
+export async function parseResumeImport(file: File): Promise<ResumeImportDraft> {
+  if (!USE_API) throw new Error("Resume import requires the CareerOS API service, which is not configured for this workspace.");
+  return request<ResumeImportDraft>("/data/resumes/import/parse", {
+    method: "POST",
+    body: (() => { const form = new FormData(); form.append("upload", file); return form; })(),
+  });
+}
+
+export async function saveResumeImport(input: { id: string; target_role: string | null; data: ResumeData }): Promise<ResumeRecord> {
+  if (!USE_API) throw new Error("Resume import requires the CareerOS API service, which is not configured for this workspace.");
+  const [created] = await request<ResumeRecord[]>("/data/resumes/import/save", {
+    method: "POST",
+    body: input,
+    maintenanceAction: "save",
+  });
+  if (!created) throw new Error("Resume import returned no document.");
+  return created;
+}
+
 // The generated types don't include this table yet.
 const table = () => db.from("resumes");
 const COLS = "id, title, target_role, template, target_job_id, data, updated_at";

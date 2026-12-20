@@ -109,7 +109,8 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
     ? "?" + new URLSearchParams(Object.entries(o.query).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString()
     : "";
   const headers: Record<string, string> = {};
-  if (o.body !== undefined) headers["Content-Type"] = "application/json";
+  const multipart = typeof FormData !== "undefined" && o.body instanceof FormData;
+  if (o.body !== undefined && !multipart) headers["Content-Type"] = "application/json";
   const accessToken = tokens.access;
   if (o.auth !== false && !accessToken) {
     const authMessage = FRIENDLY[401] ?? "Please sign in again.";
@@ -121,7 +122,11 @@ export async function request<T = unknown>(path: string, o: Opts = {}, retried =
   if (o.auth !== false && accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}${qs}`, { method: o.method ?? "GET", headers, body: o.body === undefined ? null : JSON.stringify(o.body) });
+    res = await fetch(`${BASE}${path}${qs}`, {
+      method: o.method ?? "GET",
+      headers,
+      body: o.body === undefined ? null : multipart ? o.body as FormData : JSON.stringify(o.body),
+    });
   } catch {
     throw new ApiError(0, "Can't reach CareerOS right now. Check your connection.");
   }
