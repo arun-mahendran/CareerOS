@@ -43,18 +43,18 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Discover jobs, optimize your resume, analyze skill gaps, prepare for interviews, and track applications in one career management workspace.",
+          "CareerOS (MyCareerOS) is an AI career management platform for job discovery, skill gap analysis, resume review, interview prep and application tracking for freshers.",
       },
       { property: "og:title", content: "CareerOS – AI-Powered Career Management Platform" },
       {
         property: "og:description",
-        content: "Discover jobs, optimize your resume, analyze skill gaps, prepare for interviews, and track applications in one career management workspace.",
+        content: "CareerOS (MyCareerOS) is an AI career management platform for job discovery, skill gap analysis, resume review, interview prep and application tracking for freshers.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://mycareeros.in/" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "CareerOS – AI-Powered Career Management Platform" },
-      { name: "twitter:description", content: "Discover jobs, optimize your resume, analyze skill gaps, prepare for interviews, and track applications in one career management workspace." },
+      { name: "twitter:description", content: "CareerOS (MyCareerOS) is an AI career management platform for job discovery, skill gap analysis, resume review, interview prep and application tracking for freshers." },
     ],
     links: [{ rel: "canonical", href: "https://mycareeros.in/" }],
   }),
@@ -92,12 +92,12 @@ const STEPS = [
 
 type Feature = { icon: LucideIcon; t: string; d: string; tint: string };
 const FEATURES: Feature[] = [
-  { icon: Compass, t: "Opportunity discovery", d: "Search and filter real listings, save roles and open the official application page.", tint: "bg-tint-blue text-tint-blue-ink" },
-  { icon: Target, t: "Skill-gap insights", d: "See which skills you already have and which ones a role still needs.", tint: "bg-tint-violet text-tint-violet-ink" },
+  { icon: Compass, t: "Job discovery", d: "Explore roles from official company boards, filter listings, save jobs and open the source application page.", tint: "bg-tint-blue text-tint-blue-ink" },
+  { icon: Target, t: "Skill gap analysis", d: "Compare your current skills with role requirements and see where to focus next.", tint: "bg-tint-violet text-tint-violet-ink" },
   { icon: Map, t: "Career roadmaps", d: "Structured paths for common roles with progress you update as you learn.", tint: "bg-tint-green text-tint-green-ink" },
-  { icon: FileText, t: "Resume builder", d: "Write and edit your resume, preview it live and export it as a PDF.", tint: "bg-tint-orange text-tint-orange-ink" },
-  { icon: MessagesSquare, t: "Interview preparation", d: "Practise technical, HR, role and company questions with written feedback.", tint: "bg-tint-blue text-tint-blue-ink" },
-  { icon: KanbanSquare, t: "Application tracking", d: "Keep every application, stage and upcoming date in one organized view.", tint: "bg-tint-violet text-tint-violet-ink" },
+  { icon: FileText, t: "AI resume analysis", d: "Review resume structure, readability and content, then edit your resume and export it as a PDF.", tint: "bg-tint-orange text-tint-orange-ink" },
+  { icon: MessagesSquare, t: "AI interview preparation", d: "Practice role-specific questions and get AI feedback to improve your answers.", tint: "bg-tint-blue text-tint-blue-ink" },
+  { icon: KanbanSquare, t: "Job application tracker", d: "Keep each application, stage and upcoming date together in one organized view.", tint: "bg-tint-violet text-tint-violet-ink" },
 ];
 
 const PRINCIPLES = [

@@ -7,7 +7,12 @@ export const PUBLIC_LANDING_FAQS: readonly PublicFaqItem[] = [
   {
     question: "What is CareerOS?",
     answer:
-      "CareerOS is a career workspace for finding opportunities, organizing applications, assessing skill gaps, planning learning, improving resumes, and practicing interviews. It brings those tools together so you can manage your career search in one place.",
+      "CareerOS (MyCareerOS) is an AI career management platform for job discovery, skill gap analysis, resume improvement, interview practice, and application tracking. It brings these tools together to help you plan and manage your career search.",
+  },
+  {
+    question: "Is CareerOS useful for freshers?",
+    answer:
+      "Yes. Freshers can use CareerOS to discover jobs, compare their skills with role requirements, build a resume, follow a learning roadmap, prepare for interviews, and organize applications in one tracker.",
   },
   {
     question: "Is CareerOS free to use?",
@@ -32,7 +37,7 @@ export const PUBLIC_LANDING_FAQS: readonly PublicFaqItem[] = [
   {
     question: "How does AI resume analysis work?",
     answer:
-      "When you request an analysis, CareerOS’s AI reviews resume structure, readability, and content, then suggests improvements grounded in the details you provided. Some Premium tools can use a selected job description; AI can miss information and cannot guarantee ATS acceptance or employment.",
+      "CareerOS's AI resume analyzer reviews resume structure, readability, and content, then suggests improvements grounded in the details you provided. Its ATS resume checker is a five-point completeness checklist, not an employer ATS prediction. Some Premium tools can use a selected job description; AI can miss information and cannot guarantee ATS acceptance or employment.",
   },
   {
     question: "Can I install CareerOS on my devices?",

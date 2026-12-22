@@ -77,8 +77,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.ico?v=c661ad68", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
-      { rel: "icon", href: "/favicon-16x16.png?v=c661ad68", type: "image/png", sizes: "16x16" },
-      { rel: "icon", href: "/favicon-32x32.png?v=c661ad68", type: "image/png", sizes: "32x32" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -103,7 +101,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
           "@context": "https://schema.org",
           "@graph": [
-            { "@type": "WebSite", "@id": "https://mycareeros.in/#website", "url": "https://mycareeros.in/", "name": "CareerOS" },
+            { "@type": "WebSite", "@id": "https://mycareeros.in/#website", "url": "https://mycareeros.in/", "name": "CareerOS", "alternateName": "MyCareerOS" },
             { "@type": "SoftwareApplication", "@id": "https://mycareeros.in/#application", "name": "CareerOS", "url": "https://mycareeros.in/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web" },
           ],
         }) }} />
