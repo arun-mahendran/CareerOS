@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { SessionTimeout } from "@/components/session-timeout";
 
 export const Route = createFileRoute("/_authenticated")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   ssr: false,
   beforeLoad: async () => {
     const user = await auth.getUser();

@@ -10,6 +10,7 @@ import { TARGET_ROLE_NAMES } from "@/lib/roadmap/catalog";
 import { auth, USE_API } from "@/services/backend";
 
 export const Route = createFileRoute("/onboarding")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   ssr: false,
   beforeLoad: async () => {
     const user = await auth.getUser();

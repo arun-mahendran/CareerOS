@@ -39,20 +39,24 @@ import ctaCareerTeamUrl from "@/assets/cta-career-team.png";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "CareerOS — Organize your job search and career growth" },
+      { title: "CareerOS – AI-Powered Career Management Platform" },
       {
         name: "description",
         content:
-          "Find roles from company job boards, compare your skills with what they ask for, follow a learning roadmap, prepare resumes and interviews, and track applications in one workspace.",
+          "Discover jobs, optimize your resume, analyze skill gaps, prepare for interviews, and track applications in one career management workspace.",
       },
-      { property: "og:title", content: "CareerOS — Your career, intelligently organized" },
+      { property: "og:title", content: "CareerOS – AI-Powered Career Management Platform" },
       {
         property: "og:description",
-        content: "One workspace for opportunities, skill gaps, roadmaps, resumes, interview prep and application tracking.",
+        content: "Discover jobs, optimize your resume, analyze skill gaps, prepare for interviews, and track applications in one career management workspace.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://mycareeros.in/" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "CareerOS – AI-Powered Career Management Platform" },
+      { name: "twitter:description", content: "Discover jobs, optimize your resume, analyze skill gaps, prepare for interviews, and track applications in one career management workspace." },
     ],
+    links: [{ rel: "canonical", href: "https://mycareeros.in/" }],
   }),
   component: Landing,
 });

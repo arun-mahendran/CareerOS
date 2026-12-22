@@ -70,6 +70,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#5847f5", media: "(display-mode: browser)" },
       { title: "CareerOS — Your career journey, organized intelligently" },
       { name: "description", content: "Discover roles, close skill gaps, follow a roadmap and track applications in one career workspace." },
+      { property: "og:site_name", content: "CareerOS" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -99,6 +100,13 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+          "@context": "https://schema.org",
+          "@graph": [
+            { "@type": "WebSite", "@id": "https://mycareeros.in/#website", "url": "https://mycareeros.in/", "name": "CareerOS" },
+            { "@type": "SoftwareApplication", "@id": "https://mycareeros.in/#application", "name": "CareerOS", "url": "https://mycareeros.in/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web" },
+          ],
+        }) }} />
         <HeadContent />
       </head>
       <body>

@@ -11,6 +11,7 @@ export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
       { title: "Set a new password — CareerOS" },
+      { name: "robots", content: "noindex, nofollow" },
       { name: "description", content: "Choose a new password for your CareerOS account." },
       { property: "og:title", content: "Set a new password — CareerOS" },
       { property: "og:description", content: "Choose a new password for your CareerOS account." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }],
