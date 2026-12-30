@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InstallAppButton, PwaManager } from "@/components/pwa-manager";
+import { requestWorkerActivation } from "@/lib/pwa-update";
 
 function renderInstallButton() {
   return render(
@@ -76,5 +77,30 @@ describe("PWA installation", () => {
     renderInstallButton();
 
     expect(await screen.findByRole("button", { name: "Get App" })).toBeTruthy();
+  });
+
+  it("does not show a manual application update prompt", () => {
+    renderInstallButton();
+
+    expect(screen.queryByText(/new version of CareerOS is available/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+  });
+
+  it("activates a waiting replacement worker automatically when an existing worker controls the page", () => {
+    const postMessage = vi.fn();
+    const registration = { waiting: { postMessage } } as unknown as ServiceWorkerRegistration;
+
+    requestWorkerActivation(registration, true);
+
+    expect(postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+  });
+
+  it("does not skip the waiting state on first installation", () => {
+    const postMessage = vi.fn();
+    const registration = { waiting: { postMessage } } as unknown as ServiceWorkerRegistration;
+
+    requestWorkerActivation(registration, false);
+
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });

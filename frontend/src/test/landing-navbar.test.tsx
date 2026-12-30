@@ -57,7 +57,7 @@ it.each([
     standalone: true,
     actions: ["Open workspace"],
   },
-])("reveals the full navbar together for $name", async ({ authenticated, standalone, actions }) => {
+])("renders the navbar immediately and reveals its action group together for $name", async ({ authenticated, standalone, actions }) => {
   const session = deferred<boolean>();
   vi.spyOn(auth, "onChange").mockReturnValue(() => undefined);
   vi.spyOn(auth, "hasSession").mockReturnValue(session.promise);
@@ -80,7 +80,7 @@ it.each([
   await waitFor(() => expect(container.querySelector("header")).not.toBeNull());
   const header = container.querySelector("header");
 
-  expect(header).toHaveClass("invisible");
+  expect(header).not.toHaveClass("invisible");
   expect(header?.querySelector('a[href="#preview"]')).toBeInTheDocument();
   expect(header).not.toHaveClass("animate-navbar-enter");
   expect(within(header!).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
@@ -92,8 +92,10 @@ it.each([
     await session.promise;
   });
 
-  await waitFor(() => expect(header).toHaveClass("animate-navbar-enter"));
-  expect(header).not.toHaveClass("invisible");
+  await waitFor(() => {
+    const actionGroup = header?.querySelector("[aria-busy]");
+    expect(actionGroup).toHaveAttribute("aria-busy", "false");
+  });
   for (const action of actions) {
     if (action === "Get App") {
       expect(within(header!).getByRole("button", { name: action })).toBeVisible();

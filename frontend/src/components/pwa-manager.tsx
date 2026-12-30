@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Download, RefreshCw, Smartphone } from "lucide-react";
+import { Download, Smartphone } from "lucide-react";
 
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PwaContext, type PwaContextValue, usePwa } from "@/components/pwa-context";
+import { requestWorkerActivation } from "@/lib/pwa-update";
 
 declare const __CAREEROS_BUILD_ID__: string;
 
@@ -93,7 +94,6 @@ export function PwaManager({ children }: { children: ReactNode }) {
   const [standalone, setStandalone] = useState(false);
   const [displayModeReady, setDisplayModeReady] = useState(false);
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
-  const [updateWorker, setUpdateWorker] = useState<ServiceWorker | null>(null);
 
   useEffect(() => {
     const updateDisplayMode = () => {
@@ -127,29 +127,41 @@ export function PwaManager({ children }: { children: ReactNode }) {
     window.addEventListener("appinstalled", onInstalled);
 
     let active = true;
-    if ("serviceWorker" in navigator && window.isSecureContext) {
-      const hadController = Boolean(navigator.serviceWorker.controller);
+    let registration: ServiceWorkerRegistration | undefined;
+    let onRegistrationUpdate: (() => void) | undefined;
+    const checkForUpdates = () => {
+      if (document.visibilityState === "visible") void registration?.update().catch(() => {});
+    };
+
+    // Register only production assets. Dev server/HMR output must never become an
+    // installable offline version or trigger repeated worker updates.
+    if (import.meta.env.PROD && "serviceWorker" in navigator && window.isSecureContext) {
       void navigator.serviceWorker
         .register(`/service-worker.js?v=${encodeURIComponent(__CAREEROS_BUILD_ID__)}`, {
           scope: "/",
         })
-        .then((registration) => {
+        .then((nextRegistration) => {
           if (!active) return;
-          if (registration.waiting && hadController) setUpdateWorker(registration.waiting);
-          registration.addEventListener("updatefound", () => {
-            const installing = registration.installing;
+          registration = nextRegistration;
+          const activateWaitingWorker = () => {
+            // Activation changes the worker only. Existing pages are never reloaded,
+            // so in-flight work and in-memory edits remain intact.
+            if (active && registration) {
+              requestWorkerActivation(registration, Boolean(navigator.serviceWorker.controller));
+            }
+          };
+          onRegistrationUpdate = () => {
+            const installing = registration?.installing;
             if (!installing) return;
             installing.addEventListener("statechange", () => {
-              if (
-                installing.state === "installed" &&
-                registration.waiting &&
-                hadController &&
-                active
-              ) {
-                setUpdateWorker(registration.waiting);
-              }
+              if (installing.state === "installed") activateWaitingWorker();
             });
-          });
+          };
+          activateWaitingWorker();
+          registration.addEventListener("updatefound", onRegistrationUpdate);
+          window.addEventListener("pageshow", checkForUpdates);
+          document.addEventListener("visibilitychange", checkForUpdates);
+          checkForUpdates();
         })
         .catch(() => {
           // PWA support is progressive; an unavailable worker must not affect the app.
@@ -158,6 +170,12 @@ export function PwaManager({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      if (registration && onRegistrationUpdate) {
+        registration.removeEventListener("updatefound", onRegistrationUpdate);
+      }
+      registration = undefined;
+      window.removeEventListener("pageshow", checkForUpdates);
+      document.removeEventListener("visibilitychange", checkForUpdates);
       if (usesModernMediaListener) displayMode?.removeEventListener("change", onDisplayModeChange);
       else displayMode?.removeListener(onDisplayModeChange);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
@@ -192,36 +210,6 @@ export function PwaManager({ children }: { children: ReactNode }) {
 
   return (
     <PwaContext.Provider value={value}>
-      {updateWorker && (
-        <div
-          role="status"
-          className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] mx-auto flex max-w-xl flex-col gap-3 rounded-xl border bg-background p-4 shadow-lg sm:flex-row sm:items-center sm:justify-between"
-        >
-          <p className="text-sm text-foreground">
-            A new version of CareerOS is available. Save your work before updating.
-          </p>
-          <button
-            type="button"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              const registration = updateWorker;
-              const hadController = Boolean(navigator.serviceWorker.controller);
-              if (hadController) {
-                navigator.serviceWorker.addEventListener(
-                  "controllerchange",
-                  () => window.location.reload(),
-                  { once: true },
-                );
-              }
-              registration.postMessage({ type: "SKIP_WAITING" });
-              setUpdateWorker(null);
-            }}
-          >
-            <RefreshCw className="size-4" aria-hidden />
-            Update now
-          </button>
-        </div>
-      )}
       {children}
       <Dialog open={installHelpOpen} onOpenChange={setInstallHelpOpen}>
         <DialogContent className="max-w-md">
