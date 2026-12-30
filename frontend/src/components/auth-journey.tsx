@@ -20,11 +20,9 @@ export function AuthJourney() {
   return (
     <section className="auth-journey" aria-label="Your career journey">
       <h1>
-        Welcome back to
-        <br />
-        your <span className="auth-title-accent">career journey.</span>
+        Welcome <span className="auth-title-accent">back.</span>
       </h1>
-      <p className="auth-intro">Your next opportunity is closer than you think.</p>
+      <p className="auth-intro">Continue your career journey with CareerOS.</p>
       <div className="journey-art" aria-hidden="true">
         <div className="journey-readiness journey-tile">
           <div className="journey-readiness-content">

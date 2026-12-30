@@ -52,14 +52,16 @@ const GROUPS = [
   { label: "System", items: [{ to: "/admin/settings", label: "Settings", icon: Settings }] },
 ] as const;
 
-function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNavigate?: () => void; fill?: boolean }) {
+function Nav({ collapsed, onNavigate, fill = false, mobileDrawer = false }: { collapsed: boolean; onNavigate?: () => void; fill?: boolean; mobileDrawer?: boolean }) {
   return (
     <nav
       className={cn(
         "w-full min-w-0",
         fill
           ? "mt-3 flex min-h-0 flex-1 flex-col justify-between overflow-x-clip overflow-y-auto overscroll-contain"
-          : "mt-6 space-y-5",
+          : mobileDrawer
+            ? "mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
+            : "mt-6 space-y-5",
       )}
     >
       {GROUPS.map((g) => (
@@ -69,6 +71,7 @@ function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNa
               aria-hidden={collapsed}
               className={cn(
                 "relative mb-1 flex h-3 items-center px-2.5 text-[10px] leading-3 font-semibold uppercase tracking-widest text-muted-foreground transition-[opacity,width,margin,padding] duration-[250ms] ease-in-out",
+                mobileDrawer && "mb-2 h-4 text-xs leading-4 tracking-wide",
                 collapsed && "mx-auto w-5 justify-center px-0",
               )}
             >
@@ -76,7 +79,7 @@ function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNa
               <span aria-hidden="true" className={cn("absolute inset-x-0 top-1/2 mx-auto h-px w-5 rounded-full bg-sidebar-border transition-opacity duration-[250ms] ease-in-out", collapsed ? "opacity-100" : "opacity-0")} />
             </p>
           ) : (
-            <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{g.label}</p>
+            <p className={cn("mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground", mobileDrawer && "mb-2 text-xs leading-4 tracking-wide")}>{g.label}</p>
           )}
           <div className={cn(fill ? "flex min-w-0 flex-col gap-0.5" : "space-y-0.5")}>
             {g.items.map(({ to, label, icon: Icon, ...rest }) => (
@@ -89,7 +92,7 @@ function Nav({ collapsed, onNavigate, fill = false }: { collapsed: boolean; onNa
                     aria-label={collapsed ? label : undefined}
                     className={cn(
                       "relative flex min-w-0 items-center rounded-lg text-sm text-sidebar-foreground transition-[padding,gap,background-color,color] duration-[250ms] ease-in-out hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      fill ? "h-7.5" : "py-2",
+                      fill ? "h-7.5" : mobileDrawer ? "h-11 text-[15px] font-medium" : "py-2",
                       collapsed ? "justify-center gap-0 px-4" : "gap-2.5 px-2.5",
                     )}
                     activeProps={{ className: "bg-sidebar-accent font-medium text-sidebar-accent-foreground" }}
@@ -192,11 +195,11 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
       </aside>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-64 bg-sidebar p-4">
+        <SheetContent side="left" className="flex h-dvh min-h-0 w-64 flex-col overflow-hidden bg-sidebar p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <SheetTitle className="sr-only">Admin navigation</SheetTitle>
-          <Logo to="/admin" />
-          <Nav collapsed={false} onNavigate={() => setOpen(false)} />
-          <div className="mt-6 border-t pt-4"><AdminMenu signOut={signOut} /></div>
+          <div className="shrink-0 pr-8"><Logo to="/admin" /></div>
+          <Nav collapsed={false} onNavigate={() => setOpen(false)} mobileDrawer />
+          <div className="mt-auto shrink-0 border-t pt-3"><AdminMenu signOut={signOut} /></div>
         </SheetContent>
       </Sheet>
 

@@ -420,6 +420,23 @@ it("does not check maintenance when opening an admin page", async () => {
   expect(screen.queryByTestId("candidate-mobile-header")).not.toBeInTheDocument();
 });
 
+it("keeps the admin mobile drawer full-height with a scrollable navigation and anchored profile", async () => {
+  currentRole = "ADMIN";
+  page("/admin");
+  const opener = await screen.findByRole("button", { name: "Open navigation" });
+  fireEvent.click(opener);
+
+  const drawer = await screen.findByRole("dialog", { name: "Admin navigation" });
+  expect(drawer).toHaveClass("h-dvh", "min-h-0", "flex-col", "overflow-hidden");
+  expect(drawer).toHaveClass("pb-[calc(1rem+env(safe-area-inset-bottom))]");
+
+  const navigation = within(drawer).getByRole("navigation");
+  expect(navigation).toHaveClass("flex-1", "min-h-0", "overflow-y-auto", "overscroll-contain");
+  expect(within(navigation).getByText("Job ecosystem")).toHaveClass("text-xs", "leading-4", "mb-2");
+  expect(within(navigation).getByRole("link", { name: "Dashboard" })).toHaveClass("h-11", "text-[15px]");
+  expect(drawer.querySelector(".mt-auto")).toHaveClass("shrink-0", "border-t");
+});
+
 it("keeps mobile candidate navigation and account actions in one header row", async () => {
   dashboard();
   const mobile = await screen.findByTestId("candidate-mobile-header");
