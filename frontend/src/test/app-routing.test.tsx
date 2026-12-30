@@ -29,6 +29,7 @@ describe("App routing", () => {
     const markup = await renderAt("/");
 
     expect(markup).toContain("Organize your job search and");
+    expect(markup).toContain('data-testid="navbar-actions-placeholder"');
   });
 
   it("renders the not-found route", async () => {

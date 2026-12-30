@@ -21,6 +21,7 @@ import { Logo } from "@/components/brand";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "@/components/theme-provider";
 import { PwaManager } from "@/components/pwa-manager";
+import { AuthenticatedShellSkeleton } from "@/components/authenticated-shell-skeleton";
 
 function NotFoundComponent() {
   return (
@@ -243,6 +244,7 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
     }
   }, [status.data]);
 
+  if (!clientRuntime && authenticatedRoute) return <AuthenticatedShellSkeleton />;
   if (!USE_API) return children;
   if (publicLanding) return children;
   if (!clientRuntime) return children;

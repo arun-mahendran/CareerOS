@@ -230,7 +230,7 @@ function Landing() {
             aria-busy={!navigationReady}
             className="col-start-3 flex min-w-52 shrink-0 items-center justify-end gap-3 whitespace-nowrap max-sm:[&>a]:px-2 sm:min-w-80"
           >
-            {navigationReady && (
+            {navigationReady ? (
               <>
                 <InstallAppButton className="inline-flex size-9 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-[color,background-color,border-color] duration-200 ease-out hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:h-10 sm:w-auto sm:px-3" />
                 {authStatus === "anonymous" && (
@@ -248,6 +248,16 @@ function Landing() {
                   {signedIn ? "Open workspace" : "Get started"}
                 </Link>
               </>
+            ) : (
+              <div
+                data-testid="navbar-actions-placeholder"
+                aria-hidden="true"
+                className="flex shrink-0 items-center gap-3"
+              >
+                <span className="size-9 rounded-lg border bg-muted/60" />
+                <span className="h-9 w-11 rounded-lg bg-muted/60 sm:w-14" />
+                <span className="h-10 w-28 rounded-lg bg-muted/60 sm:w-32" />
+              </div>
             )}
           </div>
         </div>
