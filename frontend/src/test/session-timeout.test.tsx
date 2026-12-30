@@ -5,8 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), validate: vi.fn(), signOut: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => mocks.navigate, useRouterState: () => "/analytics" }));
 vi.mock("@/services/backend", () => ({ USE_API: true, auth: { validateSession: mocks.validate, signOut: mocks.signOut, invalidate: vi.fn(), onChange: () => () => {} } }));
-vi.mock("sonner", () => ({ toast: { info: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 import { SessionTimeout } from "@/components/session-timeout";
+import { toast } from "sonner";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -54,6 +61,32 @@ describe("authenticated session controls", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Log Out" })); });
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
   });
+  it("hides private content and replaces the route while server revocation is still pending", async () => {
+    const revocation = deferred<void>();
+    mocks.signOut.mockReturnValue(revocation.promise);
+    const client = mount();
+    act(() => vi.advanceTimersByTime(28 * 60_000));
+
+    fireEvent.click(screen.getByRole("button", { name: "Log Out" }));
+
+    expect(screen.queryByText("Private workspace")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Signing out...");
+    expect(mocks.signOut).toHaveBeenCalledWith(true);
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/auth", replace: true });
+    expect(client.getQueryData(["private"])).toBeUndefined();
+    await act(async () => revocation.resolve());
+  });
+  it("still navigates and remains signed out when revocation fails", async () => {
+    mocks.signOut.mockRejectedValue(new Error("offline"));
+    mount();
+    act(() => vi.advanceTimersByTime(28 * 60_000));
+
+    fireEvent.click(screen.getByRole("button", { name: "Log Out" }));
+    await act(async () => Promise.resolve());
+
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/auth", replace: true });
+    expect(toast.error).toHaveBeenCalledWith("You were signed out on this device, but server sign-out could not be confirmed.");
+  });
   it("another tab's activity resets inactivity", () => {
     mount(); act(() => vi.advanceTimersByTime(20 * 60_000));
     act(() => window.dispatchEvent(new StorageEvent("storage", { key: "careeros.activity.test-owner", newValue: String(Date.now()) })));
@@ -65,6 +98,6 @@ describe("authenticated session controls", () => {
     mount();
     await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: "careeros.logout.test-owner", newValue: String(Date.now()) })));
     expect(screen.queryByText("Private workspace")).not.toBeInTheDocument();
-    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.signOut).toHaveBeenCalledWith(false);
   });
 });

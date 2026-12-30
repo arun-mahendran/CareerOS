@@ -8,6 +8,7 @@ import { IdleSession } from "@/lib/idle-session";
 import { SESSION_CONFIG } from "@/lib/session-config";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LoaderCircle } from "lucide-react";
 
 const Context = createContext<(() => Promise<void>) | null>(null);
 export function useSessionLogout() {
@@ -41,14 +42,11 @@ export function SessionTimeout({ userId, children }: { userId: string; children:
     storageWrite(logoutKey, String(Date.now()));
     void qc.cancelQueries();
     qc.clear();
-    try {
-      if (revoke) await auth.signOut();
-      else auth.invalidate();
-    } finally {
-      qc.clear();
-      if (expired) toast.info("You were signed out due to inactivity.");
-      await navigate({ to: "/auth", replace: true });
-    }
+    void auth.signOut(revoke).catch(() => {
+      toast.error("You were signed out on this device, but server sign-out could not be confirmed.");
+    });
+    if (expired) toast.info("You were signed out due to inactivity.");
+    await navigate({ to: "/auth", replace: true });
   }
   const logoutRef = useRef(logout);
   logoutRef.current = logout;
@@ -87,7 +85,7 @@ export function SessionTimeout({ userId, children }: { userId: string; children:
         }
       }
       if (event.key === logoutKey || (USE_API && event.key === "careeros.refresh" && event.newValue === null)) {
-        void logoutRef.current(false);
+        void logoutRef.current(false, false);
       }
     };
     const check = () => controller.check();
@@ -127,7 +125,11 @@ export function SessionTimeout({ userId, children }: { userId: string; children:
     finally { setRenewing(false); }
   }
 
-  if (ending) return null;
+  if (ending) return (
+    <main role="status" aria-live="polite" className="grid min-h-dvh place-items-center bg-background text-sm text-muted-foreground">
+      <span className="inline-flex items-center gap-2"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Signing out...</span>
+    </main>
+  );
   return <Context.Provider value={() => logout()}>
     {children}
     <Dialog open={warning}>

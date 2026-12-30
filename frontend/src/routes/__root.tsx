@@ -120,8 +120,8 @@ function RootComponent() {
   const router = useRouter();
   useEffect(() => {
     return auth.onChange((signedIn) => {
-      router.invalidate();
       if (signedIn) {
+        router.invalidate();
         void queryClient.invalidateQueries({
           predicate: ({ queryKey }) => queryKey.length !== MAINTENANCE_QUERY_KEY.length
             || queryKey.some((part, index) => part !== MAINTENANCE_QUERY_KEY[index]),
@@ -129,9 +129,8 @@ function RootComponent() {
       } else {
         auth.invalidate();
         const userQueries = { predicate: isUserQuery };
-        void queryClient.cancelQueries(userQueries).then(() => {
-          queryClient.removeQueries(userQueries);
-        });
+        void queryClient.cancelQueries(userQueries);
+        queryClient.removeQueries(userQueries);
       }
     });
   }, [router, queryClient]);

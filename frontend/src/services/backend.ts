@@ -58,6 +58,7 @@ const listeners = new Set<Listener>();
 const emit = () => listeners.forEach((l) => l());
 
 let apiUserCache: Promise<AppUser | null> | null = null;
+let localSignOutInProgress = false;
 const fromApi = (u: ApiUser): AppUser => ({
   id: u.id,
   email: u.email,
@@ -105,6 +106,7 @@ async function cloudUser(): Promise<AppUser | null> {
 export const auth = {
   /** Current user, verified by the backend. null when signed out. */
   async getUser(): Promise<AppUser | null> {
+    if (localSignOutInProgress) return null;
     if (!USE_API) return cloudUser();
     if (!tokens.access && !tokens.refresh) return null;
     apiUserCache ??= request<ApiUser>("/auth/me").then(fromApi, () => {
@@ -116,6 +118,7 @@ export const auth = {
     return u;
   },
   async hasSession() {
+    if (localSignOutInProgress) return false;
     if (!USE_API) return !!(await supabase.auth.getSession()).data.session;
     return !!(tokens.access || tokens.refresh);
   },
@@ -132,6 +135,7 @@ export const auth = {
     if (!USE_API) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      localSignOutInProgress = false;
       return;
     }
     const r = await request<{ access_token: string; refresh_token: string }>("/auth/login", {
@@ -140,6 +144,7 @@ export const auth = {
       auth: false,
     });
     tokens.set(r.access_token, r.refresh_token);
+    localSignOutInProgress = false;
     apiUserCache = null;
     emit();
   },
@@ -155,6 +160,7 @@ export const auth = {
         },
       });
       if (error) throw error;
+      localSignOutInProgress = false;
       return true;
     }
     const r = await request<{ access_token: string; refresh_token: string }>("/auth/register", {
@@ -163,6 +169,7 @@ export const auth = {
       auth: false,
     });
     tokens.set(r.access_token, r.refresh_token);
+    localSignOutInProgress = false;
     apiUserCache = null;
     emit();
     return false;
@@ -265,23 +272,48 @@ export const auth = {
       { method: "POST", body: { code }, auth: false },
     );
     tokens.set(r.access_token, r.refresh_token);
+    localSignOutInProgress = false;
     apiUserCache = null;
     emit();
   },
-  async signOut() {
+  async signOut(revoke = true) {
     if (!USE_API) {
-      await supabase.auth.signOut();
+      localSignOutInProgress = true;
+      const revocation = revoke
+        ? supabase.auth.signOut().then(({ error }) => {
+            if (error) throw error;
+          })
+        : Promise.resolve();
+      const revocationResult = revocation.then(() => null, (error: unknown) => error);
+      await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+      const revocationError = await revocationResult;
+      if (revocationError) throw revocationError;
       return;
     }
-    await request("/auth/logout", { method: "POST" }).catch(() => undefined);
+    // Use the captured token directly so a delayed revocation response cannot
+    // refresh, retry, or clear a newer session created by an immediate login.
+    const accessToken = tokens.access;
+    const revocation = revoke && accessToken
+      ? fetch(`${API_BASE}/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }).then((response) => {
+          if (!response.ok) throw new ApiError(response.status, "Server sign-out could not be confirmed.");
+        }).catch((error: unknown) => {
+          if (error instanceof ApiError) throw error;
+          throw new ApiError(0, "Can't reach CareerOS right now. Check your connection.");
+        })
+      : Promise.resolve();
     tokens.clear();
     apiUserCache = null;
     emit();
+    await revocation;
   },
   /** Fires on sign-in / sign-out / profile changes only. */
   onChange(cb: (signedIn: boolean) => void) {
     if (!USE_API) {
       const { data } = supabase.auth.onAuthStateChange((event, s) => {
+        if (event === "SIGNED_IN") localSignOutInProgress = false;
         if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") cb(!!s);
       });
       return () => data.subscription.unsubscribe();
