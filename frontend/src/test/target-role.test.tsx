@@ -417,6 +417,40 @@ it("does not check maintenance when opening an admin page", async () => {
     await screen.findByText("Platform health across sources, jobs and notifications."),
   ).toBeVisible();
   expect(calls.filter((call) => call === "GET /system/maintenance")).toHaveLength(0);
+  expect(screen.queryByTestId("candidate-mobile-header")).not.toBeInTheDocument();
+});
+
+it("keeps mobile candidate navigation and account actions in one header row", async () => {
+  dashboard();
+  const mobile = await screen.findByTestId("candidate-mobile-header");
+  expect(mobile).toHaveClass("h-12", "md:hidden");
+  expect(within(mobile).getByRole("link", { name: "Search CareerOS" })).toHaveAttribute("href", "/jobs");
+  expect(within(mobile).getByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/notifications");
+  expect(within(mobile).getByRole("button", { name: "Open profile menu" })).toBeInTheDocument();
+  fireEvent.click(within(mobile).getByRole("button", { name: "Open navigation" }));
+  const drawer = await screen.findByRole("dialog", { name: "CareerOS navigation" });
+  expect(within(drawer).getByRole("button", { name: "Open CareerOS AI assistant" })).toBeInTheDocument();
+  expect(within(drawer).getByRole("link", { name: "Tailor Resume" })).toHaveAttribute("href", "/resumes");
+  expect(within(drawer).getByRole("link", { name: "Overview" })).toBeInTheDocument();
+  fireEvent.keyDown(drawer, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "CareerOS navigation" })).not.toBeInTheDocument());
+});
+
+it("keeps the mobile profile actions available from the avatar", async () => {
+  dashboard();
+  const mobile = await screen.findByTestId("candidate-mobile-header");
+  fireEvent.keyDown(within(mobile).getByRole("button", { name: "Open profile menu" }), { key: "Enter" });
+  expect(await screen.findByRole("menuitem", { name: "My profile" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+});
+
+it("opens the AI assistant from mobile navigation", async () => {
+  dashboard();
+  const mobile = await screen.findByTestId("candidate-mobile-header");
+  fireEvent.click(within(mobile).getByRole("button", { name: "Open navigation" }));
+  const drawer = await screen.findByRole("dialog", { name: "CareerOS navigation" });
+  fireEvent.click(within(drawer).getByRole("button", { name: "Open CareerOS AI assistant" }));
+  expect(await screen.findByRole("dialog", { name: /CareerOS AI/ })).toBeInTheDocument();
 });
 
 const trigger = (role: string) =>

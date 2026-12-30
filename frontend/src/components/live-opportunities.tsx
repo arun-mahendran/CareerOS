@@ -32,7 +32,7 @@ function useDebounced<T>(v: T, ms = 350) {
 }
 
 /** Opportunities from the CareerOS server (PostgreSQL), refreshed on open and every few minutes. */
-export function LiveOpportunities() {
+export function LiveOpportunities({ candidateMobile = false }: { candidateMobile?: boolean }) {
   const [q, setQ] = useState("");
   const [location, setLocation] = useState("");
   const [mode, setMode] = useState<(typeof MODES)[number]>("All");
@@ -75,11 +75,11 @@ export function LiveOpportunities() {
       )}
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <label className="flex flex-1 items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-soft">
+        <label className={cn("flex flex-1 items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-soft", candidateMobile && "min-w-0 basis-full sm:basis-auto")}>
           <Search className="size-4 text-muted-foreground" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search roles, companies, descriptions" className="w-full bg-transparent text-sm outline-none" />
         </label>
-        <div className="flex rounded-lg border bg-card p-1">
+        <div className={cn("flex rounded-lg border bg-card p-1", candidateMobile && "max-w-full overflow-x-auto")}>
           {MODES.map((m) => (
             <button key={m} onClick={() => setMode(m)} className={cn("rounded-md px-3 py-1.5 text-xs", mode === m ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground")}>
               {m}
@@ -88,7 +88,7 @@ export function LiveOpportunities() {
         </div>
       </div>
       <div className="mb-6 flex flex-wrap gap-3">
-        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" aria-label="Location" className="rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none" />
+        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" aria-label="Location" className={cn("rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none", candidateMobile && "min-w-0 flex-1 sm:flex-none")} />
         <select value={postedWithin} onChange={(e) => setPostedWithin(e.target.value as (typeof POSTED_RANGES)[number]["value"])} aria-label="Date posted" className="rounded-lg border bg-card px-3 py-2 text-sm shadow-soft outline-none">
           {POSTED_RANGES.map(({ label, value }) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -110,9 +110,9 @@ export function LiveOpportunities() {
           {data!.items.map((j) => {
             const st = statusOf(j.id);
             return (
-              <div key={j.id} className="group flex items-center gap-4 rounded-xl border bg-card p-4 shadow-soft transition hover:border-primary/30">
+              <div key={j.id} className={cn("group flex items-center gap-4 rounded-xl border bg-card p-4 shadow-soft transition hover:border-primary/30", candidateMobile && "flex-wrap gap-3 p-3 sm:flex-nowrap sm:gap-4 sm:p-4")}>
                 <CompanyMark name={j.company} />
-                <Link to="/jobs/$jobId" params={{ jobId: j.id }} className="min-w-0 flex-1">
+                <Link to="/jobs/$jobId" params={{ jobId: j.id }} className={cn("min-w-0 flex-1", candidateMobile && "basis-[calc(100%-4rem)] sm:basis-auto")}>
                   <p className="flex flex-wrap items-center gap-2 font-medium">
                     {j.title}
                     {j.is_new && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">New</span>}
@@ -124,7 +124,7 @@ export function LiveOpportunities() {
                     {j.posted_at_known ? `Posted ${new Date(j.posted_at).toLocaleDateString()}` : "Posting date unavailable"} · via {j.source.name}
                   </p>
                 </Link>
-                <a href={j.apply_url} target="_blank" rel="noreferrer" aria-label={`Apply to ${j.title} on the official portal`} className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <a href={j.apply_url} target="_blank" rel="noreferrer" aria-label={`Apply to ${j.title} on the official portal`} className={cn("rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground", candidateMobile && "ml-auto sm:ml-0")}>
                   <ExternalLink className="size-4" />
                 </a>
                 <button

@@ -9,6 +9,7 @@ export const Route = createFileRoute("/_authenticated/jobs/")({
 });
 
 function Jobs() {
+  const { user } = Route.useRouteContext();
   if (!USE_API) return (
     <>
       <PageHeader eyebrow="Discover" title="Opportunities" sub="Real roles from official company job boards." />
@@ -18,5 +19,5 @@ function Jobs() {
       </div>
     </>
   );
-  return <LiveOpportunities />;
+  return <LiveOpportunities candidateMobile={user.role !== "admin"} />;
 }

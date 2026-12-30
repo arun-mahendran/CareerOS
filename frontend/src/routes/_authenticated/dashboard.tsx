@@ -61,8 +61,8 @@ function Dashboard() {
   const recent = (catalog.data?.jobs ?? []).slice(0, 3);
 
   return (
-    <div className="space-y-8">
-      <section className="relative isolate flex min-h-[280px] items-center overflow-hidden rounded-2xl shadow-soft md:h-[280px]">
+    <div className="space-y-5 sm:space-y-8">
+      <section className="relative isolate flex min-h-[240px] items-center overflow-hidden rounded-2xl shadow-soft sm:min-h-[280px] md:h-[280px]">
         <img src={bannerUrl} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[70%_center] animate-kenburns" />
         <div className="absolute inset-0 -z-10 bg-banner-overlay" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/25 via-transparent to-transparent md:hidden" />

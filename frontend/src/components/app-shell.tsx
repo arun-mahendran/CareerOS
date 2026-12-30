@@ -115,10 +115,12 @@ function SidebarNavigation({
   collapsed = false,
   onNavigate,
   fill = false,
+  mobile = false,
 }: {
   collapsed?: boolean;
   onNavigate?: () => void;
   fill?: boolean;
+  mobile?: boolean;
 }) {
   return (
     <nav
@@ -162,6 +164,7 @@ function SidebarNavigation({
                     className={cn(
                       "sidebar-navigation-link relative flex h-7.5 min-w-0 items-center rounded-lg text-sm leading-5 text-sidebar-foreground transition-[padding,gap,background-color,color] duration-[250ms] ease-in-out hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       collapsed ? "gap-0 px-4" : "gap-2.5 px-2.5",
+                      mobile && "min-h-11",
                     )}
                     aria-label={collapsed ? label : undefined}
                     activeProps={{
@@ -199,6 +202,33 @@ function SidebarNavigation({
   );
 }
 
+function TargetRoleMenu({ targetRole, available, pending, onSave, className }: {
+  targetRole: string | null | undefined;
+  available: boolean;
+  pending: boolean;
+  onSave: (role: string) => void;
+  className?: string;
+}) {
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <button type="button" disabled={!available || pending} aria-busy={pending}
+        aria-label={`Target role: ${targetRole ?? "not selected"}. Change target role`}
+        className={cn("inline-flex h-9 min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm shadow-sm transition-colors hover:bg-muted disabled:opacity-60", className)}>
+        <Briefcase className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate"><span className="text-muted-foreground">{pending ? "Saving… " : "Target: "}</span><span className="font-medium">{targetRole ?? "Select a role"}</span></span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuLabel>Choose your target role</DropdownMenuLabel>
+      {TARGET_ROLE_NAMES.map((roleName) => <DropdownMenuItem key={roleName} disabled={pending || targetRole === roleName}
+        onSelect={() => onSave(roleName)} className="justify-between">
+        {roleName}{targetRole === roleName && <Check className="size-4 text-primary" />}
+      </DropdownMenuItem>)}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { collapsed, animate: animateSidebar, toggle: toggleSidebar } = useCandidateSidebar();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -232,6 +262,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     onSuccess: (targetRole) => toast.success(`Target role set to ${targetRole}`),
     onError: (error) => { if (!isMaintenanceRejection(error)) toast.error("Couldn't update your target role."); },
   });
+  const readinessBadge = <span aria-live="polite" title={skills.isError ? "Couldn't load your skill readiness." : undefined}
+    className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ${skills.isError ? "bg-destructive/10 text-destructive" : "bg-tint-green text-tint-green-ink"}`}>
+    {!skills.isError && <span className="size-1.5 rounded-full bg-success" />}
+    {skills.isError ? "Unavailable" : readinessScore === null ? "Not assessed" : `${readinessScore}% Ready`}
+  </span>;
 
   if (admin) return <AdminShell signOut={() => void signOut()}>{children}</AdminShell>;
 
@@ -288,14 +323,22 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="flex h-dvh w-[min(18rem,85vw)] flex-col overflow-hidden bg-sidebar p-3">
+        <SheetContent side="left" className="flex h-dvh w-[min(18rem,85vw)] flex-col overflow-hidden bg-sidebar p-3 [&>button]:grid [&>button]:size-10 [&>button]:place-items-center">
           <SheetTitle className="sr-only">CareerOS navigation</SheetTitle>
           <div className="flex h-9 shrink-0 items-center px-1">
             <SheetClose asChild>
               <Logo to="/dashboard" />
             </SheetClose>
           </div>
-          <SidebarNavigation onNavigate={() => setMobileNavOpen(false)} />
+          <div className="grid grid-cols-2 gap-2 border-b py-3">
+            <AiAssistantPanel context={pageContext} name={name}>
+              <button type="button" aria-label="Open CareerOS AI assistant" className="ask-ai-button inline-flex h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Sparkles className="size-4" />Ask AI</button>
+            </AiAssistantPanel>
+            <Link to="/resumes" onClick={() => setMobileNavOpen(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-2 text-sm font-medium text-primary-foreground"><FileText className="size-4" />Tailor Resume</Link>
+            <TargetRoleMenu targetRole={profile?.target_role} available={!!profile} pending={updateRole.isPending} onSave={(target_role) => updateRole.save({ target_role })} className="col-span-2 h-11 w-full" />
+            <div className="col-span-2 flex items-center justify-between px-1 text-xs text-muted-foreground"><span>Skill readiness</span>{readinessBadge}</div>
+          </div>
+          <SidebarNavigation onNavigate={() => setMobileNavOpen(false)} fill mobile />
           <div className="mt-auto shrink-0 border-t pt-2.5">
             <ProfileMenu name={name} initials={initials} signOut={signOut} premium={isPremium} />
           </div>
@@ -306,66 +349,25 @@ export function AppShell({ children }: { children: ReactNode }) {
         data-scroll-restoration-id="authenticated-content"
         className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b px-5 md:hidden">
-          <Logo to="/dashboard" />
+        <div data-testid="candidate-mobile-header" className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-1 border-b bg-background px-2 md:hidden">
           <button
             aria-label="Open navigation"
             onClick={() => setMobileNavOpen(true)}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+            className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Menu className="size-5" />
           </button>
+          <span className="min-w-0 flex-1 max-sm:[&_.careeros-logo]:w-24"><Logo to="/dashboard" /></span>
+          <Link to="/jobs" aria-label="Search CareerOS" className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Search className="size-5" /></Link>
+          <Link to="/notifications" aria-label={showUnread ? `Notifications, ${unread.data?.count} unread` : "Notifications"}
+            onClick={() => { if (unread.isEnabled) void unread.refetch(); }}
+            className="relative grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Bell className="size-5" />{showUnread && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-destructive" />}</Link>
+          <ProfileMenu name={name} initials={initials} signOut={signOut} compact mobile premium={isPremium} />
         </div>
-        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur-md md:px-6 lg:flex-nowrap lg:px-10 lg:py-3">
+        <header className="sticky top-0 z-20 hidden flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur-md md:flex md:px-6 lg:flex-nowrap lg:px-10 lg:py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  disabled={!profile || updateRole.isPending}
-                  aria-busy={updateRole.isPending}
-                  aria-label={`Target role: ${profile?.target_role ?? "not selected"}. Change target role`}
-                  className="inline-flex h-9 min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm shadow-sm transition-colors hover:bg-muted disabled:opacity-60"
-                >
-                  <Briefcase className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">
-                    <span className="text-muted-foreground">{updateRole.isPending ? "Saving… " : "Target: "}</span>
-                    <span className="font-medium">{profile?.target_role ?? "Select a role"}</span>
-                  </span>
-                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64">
-                <DropdownMenuLabel>Choose your target role</DropdownMenuLabel>
-                {TARGET_ROLE_NAMES.map((roleName) => (
-                  <DropdownMenuItem
-                    key={roleName}
-                    disabled={updateRole.isPending || profile?.target_role === roleName}
-                    onSelect={() => updateRole.save({ target_role: roleName })}
-                    className="justify-between"
-                  >
-                    {roleName}
-                    {profile?.target_role === roleName && <Check className="size-4 text-primary" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <span
-              aria-live="polite"
-              title={skills.isError ? "Couldn't load your skill readiness." : undefined}
-              className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ${
-                skills.isError
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-tint-green text-tint-green-ink"
-              }`}
-            >
-              {!skills.isError && <span className="size-1.5 rounded-full bg-success" />}
-              {skills.isError
-                ? "Unavailable"
-                : readinessScore === null
-                  ? "Not assessed"
-                  : `${readinessScore}% Ready`}
-            </span>
+            <TargetRoleMenu targetRole={profile?.target_role} available={!!profile} pending={updateRole.isPending} onSave={(target_role) => updateRole.save({ target_role })} />
+            {readinessBadge}
           </div>
           <div className="order-3 flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto lg:flex-nowrap">
             <Link
@@ -413,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ProfileMenu name={name} initials={initials} signOut={signOut} compact premium={isPremium} />
           </div>
         </header>
-        <main key={pathname} className="w-full min-w-0 px-5 py-8 animate-rise md:px-10 md:py-10">{children}</main>
+        <main key={pathname} className="w-full min-w-0 px-3 py-5 animate-rise max-sm:[&_.candidate-page-header]:mb-6 max-sm:[&_.candidate-page-header]:gap-3 sm:px-5 sm:py-8 md:px-10 md:py-10">{children}</main>
       </div>
     </div>
     </TooltipProvider>
@@ -425,6 +427,7 @@ function ProfileMenu({
   initials,
   signOut,
   compact = false,
+  mobile = false,
   collapsed = false,
   premium = false,
 }: {
@@ -432,6 +435,7 @@ function ProfileMenu({
   initials: string;
   signOut: () => void;
   compact?: boolean;
+  mobile?: boolean;
   collapsed?: boolean;
   premium?: boolean;
 }) {
@@ -446,7 +450,9 @@ function ProfileMenu({
             <button
               aria-label="Open profile menu"
               className={
-                compact
+                mobile
+                  ? "flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  : compact
                   ? premium
                     ? "flex items-center rounded-full p-1 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     : "flex items-center gap-2 rounded-full border border-border bg-surface p-1 pr-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -492,7 +498,7 @@ function ProfileMenu({
                   <p className="truncate text-xs text-muted-foreground">{profile?.target_role}</p>
                 </div>
               )}
-              {!collapsed && !(compact && premium) && (
+              {!mobile && !collapsed && !(compact && premium) && (
                 <ChevronDown
                   className={
                     compact
@@ -564,7 +570,7 @@ export function PageHeader({
   right?: ReactNode;
 }) {
   return (
-    <div className="mb-10 flex flex-wrap items-end justify-between gap-4 animate-rise">
+    <div className="candidate-page-header mb-10 flex flex-wrap items-end justify-between gap-4 animate-rise">
       <div>
         <p className="eyebrow">{eyebrow}</p>
         <h1 className="mt-2 text-2xl font-bold md:text-3xl">{title}</h1>

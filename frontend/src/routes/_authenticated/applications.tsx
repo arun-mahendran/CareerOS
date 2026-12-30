@@ -164,7 +164,7 @@ function Applications() {
         eyebrow="Application organizer"
         title="My Applications"
         sub="Organize your job search, track your progress, and stay prepared for your next opportunity."
-        right={<div className="flex gap-2"><Link to="/jobs" className={btn}><Compass className="size-4" /> Explore Jobs</Link><button className={btnPrimary} onClick={() => setForm({ open: true })}><Plus className="size-4" /> Add Application</button></div>}
+        right={<div className="flex flex-wrap gap-2"><Link to="/jobs" className={btn}><Compass className="size-4" /> Explore Jobs</Link><button className={btnPrimary} onClick={() => setForm({ open: true })}><Plus className="size-4" /> Add Application</button></div>}
       />
 
       {q.isLoading ? (
@@ -200,7 +200,7 @@ function Applications() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5 shadow-soft">
-            <label className="flex min-w-48 flex-1 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring/25">
+            <label className="flex min-w-0 basis-full items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring/25 sm:min-w-48 sm:basis-auto sm:flex-1">
               <Search className="size-4 text-muted-foreground" />
               <input value={f.q} onChange={(e) => updateFilters({ q: e.target.value })} placeholder="Search company or job title" className="w-full bg-transparent outline-none" />
             </label>

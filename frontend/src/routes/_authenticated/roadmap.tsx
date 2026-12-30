@@ -148,9 +148,9 @@ function RoadmapPage() {
         <div className="min-w-0">
           {/* Toolbar */}
           <div className="mb-5 flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg border bg-card p-0.5 text-sm">
+            <div className="flex max-w-full overflow-x-auto rounded-lg border bg-card p-0.5 text-sm">
               {(["all", "in_progress", "completed", "not_started"] as Filter[]).map((f) => (
-                <button key={f} onClick={() => setFilter(f)} className={cn("rounded-md px-2.5 py-1 transition", filter === f ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>
+                <button key={f} onClick={() => setFilter(f)} className={cn("shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition", filter === f ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>
                   {f === "all" ? "All phases" : STATUS_LABEL[f]}
                 </button>
               ))}
