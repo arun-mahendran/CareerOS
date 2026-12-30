@@ -39,15 +39,19 @@ export function AuthenticatedShellSkeleton() {
 
       <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         <div
-          className="flex h-12 shrink-0 items-center justify-between border-b px-5 md:hidden"
+          data-testid="candidate-mobile-header-skeleton"
+          className="flex h-12 shrink-0 items-center gap-1 border-b px-2 md:hidden"
           aria-hidden="true"
         >
-          <Skeleton className="h-6 w-28" />
-          <Skeleton className="size-8" />
+          <Skeleton className="size-11 shrink-0 rounded-md" />
+          <Skeleton className="h-6 min-w-0 max-w-24 flex-1" />
+          <Skeleton className="size-11 shrink-0 rounded-md" />
+          <Skeleton className="size-11 shrink-0 rounded-md" />
+          <Skeleton className="size-11 shrink-0 rounded-full" />
         </div>
         <header
           aria-hidden="true"
-          className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur-md md:px-6 lg:flex-nowrap lg:px-10 lg:py-3"
+          className="sticky top-0 z-20 hidden flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur-md md:flex md:px-6 lg:flex-nowrap lg:px-10 lg:py-3"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Skeleton className="h-9 w-48" />
@@ -63,7 +67,7 @@ export function AuthenticatedShellSkeleton() {
             <Skeleton className="size-9 rounded-full" />
           </div>
         </header>
-        <main aria-hidden="true" className="w-full min-w-0 px-5 py-8 md:px-10 md:py-10">
+        <main aria-hidden="true" className="w-full min-w-0 px-3 py-5 sm:px-5 sm:py-8 md:px-10 md:py-10">
           <div className="mx-auto w-full max-w-6xl space-y-6">
             <Skeleton className="h-8 w-64" />
             <Skeleton className="h-4 w-96 max-w-full" />

@@ -185,6 +185,10 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   const authenticatedRoute = useRouterState({
     select: (state) => state.matches.some((match) => match.routeId === "/_authenticated"),
   });
+  const authenticatedRouteStatus = useRouterState({
+    select: (state) => state.matches.find((match) => match.routeId === "/_authenticated")?.status,
+  });
+  const [clientHydrated, setClientHydrated] = useState(false);
   const publicLanding = location.pathname === "/";
   const authRoute = location.pathname === "/auth";
   const previousPath = useRef(location.pathname);
@@ -230,6 +234,10 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   useEffect(() => {
+    setClientHydrated(true);
+  }, []);
+
+  useEffect(() => {
     if (authRoute && previousPath.current !== "/auth") {
       setRejectedSave(false);
       setMaintenanceDetected(false);
@@ -244,7 +252,12 @@ function MaintenanceGate({ children }: { children: ReactNode }) {
     }
   }, [status.data]);
 
-  if (!clientRuntime && authenticatedRoute) return <AuthenticatedShellSkeleton />;
+  if (
+    authenticatedRoute &&
+    (!clientRuntime || !clientHydrated || authenticatedRouteStatus !== "success")
+  ) {
+    return <AuthenticatedShellSkeleton />;
+  }
   if (!USE_API) return children;
   if (publicLanding) return children;
   if (!clientRuntime) return children;
