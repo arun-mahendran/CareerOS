@@ -431,7 +431,10 @@ it("keeps mobile candidate navigation and account actions in one header row", as
   const drawer = await screen.findByRole("dialog", { name: "CareerOS navigation" });
   expect(within(drawer).getByRole("button", { name: "Open CareerOS AI assistant" })).toBeInTheDocument();
   expect(within(drawer).getByRole("link", { name: "Tailor Resume" })).toHaveAttribute("href", "/resumes");
-  expect(within(drawer).getByRole("link", { name: "Overview" })).toBeInTheDocument();
+  const navigation = within(drawer).getByRole("navigation", { name: "Primary navigation" });
+  expect(navigation).toHaveClass("gap-4", "overflow-y-auto");
+  expect(within(navigation).getByText("Navigate").parentElement).toHaveClass("text-xs", "mb-2");
+  expect(within(navigation).getByRole("link", { name: "Overview" })).toHaveClass("h-11", "text-[15px]", "font-medium", "gap-3");
   fireEvent.keyDown(drawer, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "CareerOS navigation" })).not.toBeInTheDocument());
 });

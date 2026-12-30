@@ -126,17 +126,22 @@ function SidebarNavigation({
     <nav
       aria-label="Primary navigation"
       className={cn(
-        "sidebar-navigation mt-3 w-full min-w-0",
-        fill
-          ? "flex min-h-0 flex-1 flex-col justify-between overflow-x-clip overflow-y-auto overscroll-contain"
-          : "space-y-2.5",
+        "sidebar-navigation w-full min-w-0",
+        mobile
+          ? "mt-2 flex min-h-0 flex-1 flex-col gap-4 overflow-x-clip overflow-y-auto overscroll-contain"
+          : fill
+            ? "mt-3 flex min-h-0 flex-1 flex-col justify-between overflow-x-clip overflow-y-auto overscroll-contain"
+            : "mt-3 space-y-2.5",
       )}
     >
       {NAV_GROUPS.map((group) => (
         <section key={group.label} className="w-full min-w-0">
           <p
             className={cn(
-              "sidebar-navigation-heading relative mb-1 flex h-3 items-center px-2.5 text-[10px] leading-3 font-semibold uppercase tracking-widest text-muted-foreground transition-[opacity,width,margin,padding] duration-[250ms] ease-in-out",
+              cn(
+                "sidebar-navigation-heading relative flex items-center font-semibold uppercase text-muted-foreground transition-[opacity,width,margin,padding] duration-[250ms] ease-in-out",
+                mobile ? "mb-2 min-h-4 px-2.5 text-xs leading-4 tracking-wide" : "mb-1 h-3 px-2.5 text-[10px] leading-3 tracking-widest",
+              ),
               collapsed
                 ? "mx-auto w-5 justify-center px-0"
                 : "w-full opacity-100",
@@ -154,7 +159,7 @@ function SidebarNavigation({
               )}
             />
           </p>
-          <div className="sidebar-navigation-items flex min-w-0 flex-col gap-0.5">
+          <div className={cn("sidebar-navigation-items flex min-w-0 flex-col", mobile ? "gap-1" : "gap-0.5")}>
             {group.items.map(({ to, label, icon: Icon }) => (
               <Tooltip key={to}>
                 <TooltipTrigger asChild>
@@ -162,9 +167,11 @@ function SidebarNavigation({
                     to={to}
                     onClick={onNavigate}
                     className={cn(
-                      "sidebar-navigation-link relative flex h-7.5 min-w-0 items-center rounded-lg text-sm leading-5 text-sidebar-foreground transition-[padding,gap,background-color,color] duration-[250ms] ease-in-out hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      collapsed ? "gap-0 px-4" : "gap-2.5 px-2.5",
-                      mobile && "min-h-11",
+                      cn(
+                        "sidebar-navigation-link relative flex min-w-0 items-center rounded-lg text-sidebar-foreground transition-[padding,gap,background-color,color] duration-[250ms] ease-in-out hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        mobile ? "h-11 gap-3 px-2.5 text-[15px] leading-5 font-medium" : "h-7.5 text-sm leading-5",
+                      ),
+                      !mobile && (collapsed ? "gap-0 px-4" : "gap-2.5 px-2.5"),
                     )}
                     aria-label={collapsed ? label : undefined}
                     activeProps={{
