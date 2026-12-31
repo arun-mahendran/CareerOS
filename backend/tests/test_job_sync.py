@@ -128,6 +128,78 @@ def test_repeat_sync_no_duplicates_and_new_only_once(ctx, monkeypatch):
     assert ctx.src.status == "OK" and ctx.src.validated_at is not None
 
 
+def test_unchanged_sync_reads_narrow_job_state_and_skips_skill_catalog(ctx):
+    description = "description payload " * 700
+    requirements = "requirements payload " * 250
+    listings = [nj(f"bulk-{i}", f"Role {i}", description=description) for i in range(8)]
+    jobs = []
+    for listing in listings:
+        job = Job(
+            source_id=ctx.src.id, company_id=ctx.co.id, slug=f"bulk-{listing.external_id}",
+            external_id=listing.external_id, title=listing.title, location="Remote", work_mode="Remote",
+            level="Not specified", min_experience_years=0, description=description, requirements=requirements,
+            official_url=listing.official_url, apply_url=listing.apply_url, posted_at=utcnow(),
+            first_seen_at=utcnow(), content_hash=job_sources._hash(listing),
+            skill_extraction_status="ANALYZED",
+            skill_extraction_fingerprint=job_sources.extraction_fingerprint(description, requirements),
+            skill_extraction_version=job_sources.EXTRACTION_VERSION,
+        )
+        jobs.append(job)
+    ctx.db.add_all(jobs)
+    ctx.db.commit()
+
+    statements = []
+    listener = lambda _conn, _cursor, statement, _params, _context, _many: statements.append(statement.lower())
+    event.listen(ctx.engine, "before_cursor_execute", listener)
+    try:
+        legacy_rows = ctx.db.scalars(select(Job).where(Job.source_id == ctx.src.id)).all()
+        ctx.db.scalars(select(Skill)).all()  # prior sync path loaded the catalog on every pass
+        legacy_select_count = sum(sql.lstrip().startswith("select") for sql in statements)
+        legacy_bytes = sum(
+            len(str(value).encode("utf-8"))
+            for job in legacy_rows
+            for value in (job.description, job.requirements, job.title, job.location, job.official_url, job.apply_url)
+            if value is not None
+        )
+        statements.clear()
+        ctx.db.expunge_all()
+        result = job_sources.apply_listings(ctx.db, ctx.src, listings)
+        optimized_selects = [sql for sql in statements if sql.lstrip().startswith("select")]
+    finally:
+        event.remove(ctx.engine, "before_cursor_execute", listener)
+
+    state_fields = (
+        Job.id, Job.external_id, Job.content_hash, Job.status, Job.posted_at, Job.first_seen_at,
+        Job.missing_since, Job.skill_extraction_status, Job.skill_extraction_fingerprint,
+        Job.skill_extraction_version,
+    )
+    optimized_rows = ctx.db.execute(select(*state_fields).where(Job.source_id == ctx.src.id)).all()
+    optimized_bytes = sum(
+        len(str(value).encode("utf-8"))
+        for row in optimized_rows for value in row if value is not None
+    )
+
+    assert result.unchanged == len(listings)
+    assert legacy_select_count == 2 and len(optimized_selects) == 1
+    assert all("jobs.description" not in sql and "jobs.requirements" not in sql for sql in optimized_selects)
+    assert legacy_bytes > 100_000 and optimized_bytes < legacy_bytes // 10
+
+
+def test_new_job_sync_does_not_refresh_large_inserted_job_rows(ctx):
+    listing = nj("new-large", "Backend Engineer", description="large job body " * 900)
+    statements = []
+    listener = lambda _conn, _cursor, statement, _params, _context, _many: statements.append(statement.lower())
+    event.listen(ctx.engine, "before_cursor_execute", listener)
+    try:
+        result = job_sources.apply_listings(ctx.db, ctx.src, [listing])
+    finally:
+        event.remove(ctx.engine, "before_cursor_execute", listener)
+    job_selects = [sql for sql in statements if "from jobs" in sql]
+    assert result.new == 1 and result.notifications == 1
+    assert len(job_selects) == 1
+    assert "jobs.description" not in job_selects[0]
+
+
 def test_changed_job_counts_as_updated(ctx, monkeypatch):
     patch_fetch(monkeypatch, [nj("1")])
     job_sources.run_sync(ctx.db, ctx.src)

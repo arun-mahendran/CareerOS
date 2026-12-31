@@ -6,7 +6,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session
 from app.core import security
+from app.models.user import User
 from app.models.user import Role
 from app.services import auth_service
 from app.services import maintenance_service
@@ -15,6 +18,7 @@ from app.services import maintenance_service
 class Database:
     def __init__(self, user): self.user = user
     def get(self, model, id): return self.user if id == self.user.id else None
+    def scalar(self, _statement): return self.user
     def commit(self): pass
 
 
@@ -69,6 +73,30 @@ def test_valid_refresh_uses_existing_issue_flow(session, monkeypatch):
     monkeypatch.setattr(maintenance_service, "get_platform_settings", lambda _db: settings)
     token = security.create_refresh_token(user.id, "CANDIDATE", user.token_version)
     assert auth_service.refresh(db, token) == {"user_id": "owner"}
+
+
+def test_authenticated_user_lookup_omits_unused_user_columns():
+    engine = create_engine("sqlite://")
+    User.__table__.create(engine)
+    statements = []
+    listener = lambda _conn, _cursor, statement, _params, _context, _many: statements.append(statement.lower())
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        with Session(engine, expire_on_commit=False) as db:
+            user = User(email="candidate@example.test", password_hash="not-read-for-auth", role=Role.CANDIDATE)
+            db.add(user)
+            db.commit()
+            statements.clear()
+            access = security.create_access_token(user.id, Role.CANDIDATE.value, user.token_version)
+            resolved = security.get_current_user(credentials(access), db)
+
+        select_sql = next(sql for sql in statements if sql.lstrip().startswith("select"))
+        assert resolved.email == "candidate@example.test" and resolved.role == Role.CANDIDATE
+        assert "users.password_hash" not in select_sql
+        assert "users.password_enabled" in select_sql
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+        engine.dispose()
 
 
 @pytest.mark.parametrize(

@@ -332,7 +332,8 @@ def jobs(
         .where(*conditions)
     ) or 0
     rows = db.execute(
-        select(Job, Company.name, JobSource.name)
+        select(Job.id, Job.title, Job.status, Job.posted_at, Job.location, Job.official_url, Job.apply_url,
+               Company.name, JobSource.name)
         .join(Company, Job.company_id == Company.id)
         .join(JobSource, Job.source_id == JobSource.id)
         .where(*conditions)
@@ -341,10 +342,10 @@ def jobs(
         .offset(offset)
     ).all()
     items = [
-        {"id": job.id, "title": job.title, "company": company_name, "status": job.status,
-         "source": source_name, "posted_at": job.posted_at, "location": job.location,
-         "official_url": job.official_url, "apply_url": job.apply_url}
-        for job, company_name, source_name in rows
+        {"id": job_id, "title": title, "company": company_name, "status": job_status,
+         "source": source_name, "posted_at": posted_at, "location": location,
+         "official_url": official_url, "apply_url": apply_url}
+        for job_id, title, job_status, posted_at, location, official_url, apply_url, company_name, source_name in rows
     ]
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
@@ -361,18 +362,37 @@ def update_job(job_id: str, body: JobAdminUpdate, admin: AdminUser, db: DB):
     return {"id": j.id, "status": j.status, "title": j.title}
 
 
-def _source_out(db, s: JobSource) -> dict:
+def _source_out(db, s: JobSource, *, company_name: str | None = None,
+                jobs_n: int | None = None, preloaded: bool = False) -> dict:
     from datetime import timedelta
     from app.utils import utcnow
     started = s.sync_started_at
     if started is not None and started.tzinfo is None:
         from datetime import timezone
         started = started.replace(tzinfo=timezone.utc)
-    jobs_n = db.scalar(select(func.count()).select_from(Job).where(Job.source_id == s.id, Job.status == "ACTIVE")) or 0
+    if jobs_n is None:
+        jobs_n = db.scalar(select(func.count()).select_from(Job).where(Job.source_id == s.id, Job.status == "ACTIVE")) or 0
+    if not preloaded:
+        company_name = s.company.name if s.company else None
     return {**{c: getattr(s, c) for c in SourceAdminOut.model_fields if hasattr(s, c)},
-            "company_name": s.company.name if s.company else None,
+            "company_name": company_name,
             "monitored": bool(s.validated_at and s.enabled and s.status == "OK"),
             "syncing": bool(started and utcnow() - started < timedelta(minutes=15)), "job_count": jobs_n}
+
+
+def _sources_out(db: DB) -> list[dict]:
+    """Load source status and active-job totals in one bounded aggregate query."""
+    rows = db.execute(
+        select(JobSource, Company.name, func.count(Job.id))
+        .outerjoin(Company, Company.id == JobSource.company_id)
+        .outerjoin(Job, (Job.source_id == JobSource.id) & (Job.status == "ACTIVE"))
+        .group_by(JobSource.id, Company.name)
+        .order_by(JobSource.name)
+    ).all()
+    return [
+        _source_out(db, source, company_name=company_name, jobs_n=jobs_n, preloaded=True)
+        for source, company_name, jobs_n in rows
+    ]
 
 
 def _get_source(db, source_id: str) -> JobSource:
@@ -385,7 +405,7 @@ def _get_source(db, source_id: str) -> JobSource:
 @router.get("/sources", response_model=list[SourceAdminOut])
 @router.get("/job-sources", response_model=list[SourceAdminOut])
 def sources(admin: AdminUser, db: DB):
-    return [_source_out(db, s) for s in db.scalars(select(JobSource).order_by(JobSource.name)).all()]
+    return _sources_out(db)
 
 
 @router.post("/job-sources", response_model=SourceAdminOut, status_code=201)

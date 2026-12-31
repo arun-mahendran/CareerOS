@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only, selectinload
 
 from app.models import Company, FollowedCompany, Job, JobSkill, JobSource, Notification, Skill
 from app.services.job_providers import PROVIDERS, VERIFIED_PUBLICATION_PROVIDERS, NormalizedJob, ProviderError
@@ -92,16 +92,54 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
     """Insert new, update changed, touch unchanged, and safely expire listings no longer published."""
     now = utcnow()
     r = SyncResult(ok=True, fetched=len(listings))
-    existing = {j.external_id: j for j in db.scalars(select(Job).where(Job.source_id == source.id)).all()}
+    existing = {j.external_id: j for j in db.scalars(
+        select(Job).where(Job.source_id == source.id).options(load_only(
+            Job.id, Job.external_id, Job.content_hash, Job.status, Job.posted_at, Job.first_seen_at,
+            Job.missing_since, Job.skill_extraction_status, Job.skill_extraction_fingerprint,
+            Job.skill_extraction_version,
+        ))
+    ).all()}
     seen: set[str] = set()
+    processed: set[str] = set()
     new_jobs: list[Job] = []
-    skill_rows = db.scalars(select(Skill)).all()
-    skill_catalog = [skill.name for skill in skill_rows]
-    skills_by_name = {skill.name.casefold(): skill for skill in skill_rows}
+    new_job_objects: set[Job] = set()
+    changed_existing: dict[str, NormalizedJob] = {}
+    pending_existing: list[Job] = []
+
     for n in listings:
         if n.external_id in seen:
             continue
         seen.add(n.external_id)
+        job = existing.get(n.external_id)
+        if job is None or job.content_hash != _hash(n):
+            if job is not None:
+                changed_existing[job.id] = n
+        elif (job.skill_extraction_fingerprint is None
+              or job.skill_extraction_version != EXTRACTION_VERSION
+              or job.skill_extraction_status in {"PENDING", "FAILED"}):
+            pending_existing.append(job)
+
+    requirements_by_id = {}
+    if changed_existing:
+        requirements_by_id = dict(db.execute(
+            select(Job.id, Job.requirements).where(Job.id.in_(changed_existing))
+        ).all())
+    pending_text_by_id = {}
+    pending_existing_ids = {job.id for job in pending_existing}
+    if pending_existing:
+        pending_text_by_id = {
+            row.id: (row.description, row.requirements)
+            for row in db.execute(
+                select(Job.id, Job.description, Job.requirements)
+                .where(Job.id.in_([job.id for job in pending_existing]))
+            )
+        }
+
+    extraction_candidates: list[Job] = []
+    for n in listings:
+        if n.external_id in processed:
+            continue
+        processed.add(n.external_id)
         h = _hash(n)
         job = existing.get(n.external_id)
         if job is None:
@@ -109,6 +147,7 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
                       company_id=source.company_id, first_seen_at=now, level="Not specified", min_experience_years=0)
             db.add(job)
             new_jobs.append(job)
+            new_job_objects.add(job)
             r.new += 1
         elif job.content_hash != h:
             r.updated += 1
@@ -133,16 +172,14 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
         job.missing_since = None
         if job.status != "ACTIVE" and job.status in ("EXPIRED",):
             job.status = "ACTIVE"
-        try:
-            fingerprint = extraction_fingerprint(job.description, job.requirements)
-            if (job.skill_extraction_fingerprint != fingerprint
-                    or job.skill_extraction_version != EXTRACTION_VERSION
-                    or job.skill_extraction_status in {"PENDING", "FAILED"}):
-                with db.begin_nested():
-                    _extract_job_skills(db, job, fingerprint, skill_catalog, skills_by_name)
-        except Exception:
-            log.exception("Skill extraction failed for job %s", job.id)
-            job.skill_extraction_status = "FAILED"
+        if job in new_job_objects or job.id in changed_existing:
+            job.requirements = requirements_by_id.get(job.id)
+            extraction_candidates.append(job)
+        elif job.id in pending_existing_ids:
+            description, requirements = pending_text_by_id[job.id]
+            job.description = description
+            job.requirements = requirements
+            extraction_candidates.append(job)
     # Reconcile: only after a successful fetch, and only after a grace period of continued absence.
     for ext, job in existing.items():
         if ext in seen or job.status != "ACTIVE":
@@ -153,8 +190,41 @@ def apply_listings(db: Session, source: JobSource, listings: list[NormalizedJob]
             job.status = "EXPIRED"
             r.expired += 1
     db.flush()
+
+    extract_jobs = []
+    for job in extraction_candidates:
+        try:
+            fingerprint = extraction_fingerprint(job.description, job.requirements)
+            if (job.skill_extraction_fingerprint != fingerprint
+                    or job.skill_extraction_version != EXTRACTION_VERSION
+                    or job.skill_extraction_status in {"PENDING", "FAILED"}):
+                extract_jobs.append((job, fingerprint))
+        except Exception:
+            log.exception("Skill extraction fingerprint failed for job %s", job.id)
+            job.skill_extraction_status = "FAILED"
+
+    if extract_jobs:
+        existing_extract_ids = [job.id for job, _ in extract_jobs if job not in new_job_objects]
+        if existing_extract_ids:
+            db.scalars(select(Job).where(Job.id.in_(existing_extract_ids)).options(
+                load_only(Job.id),
+                selectinload(Job.skills).load_only(
+                    JobSkill.id, JobSkill.job_id, JobSkill.skill_id, JobSkill.required_level,
+                    JobSkill.importance, JobSkill.origin,
+                ).selectinload(JobSkill.skill).load_only(Skill.id, Skill.name, Skill.category),
+            )).all()
+        skill_rows = db.scalars(select(Skill).options(load_only(Skill.id, Skill.name, Skill.category))).all()
+        skill_catalog = [skill.name for skill in skill_rows]
+        skills_by_name = {skill.name.casefold(): skill for skill in skill_rows}
+        for job, fingerprint in extract_jobs:
+            try:
+                with db.begin_nested():
+                    _extract_job_skills(db, job, fingerprint, skill_catalog, skills_by_name)
+            except Exception:
+                log.exception("Skill extraction failed for job %s", job.id)
+                job.skill_extraction_status = "FAILED"
+
     for job in new_jobs:
-        db.refresh(job)
         r.notifications += notify_followers(db, job)
     return r
 

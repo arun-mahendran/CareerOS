@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -85,6 +85,35 @@ def test_admin_jobs_pages_across_full_catalog_without_duplicates(ctx):
     assert out_of_range.status_code == 200
     assert out_of_range.json()["total"] == 130
     assert out_of_range.json()["items"] == []
+
+
+def test_admin_job_and_source_lists_use_bounded_selects(ctx):
+    client = client_as(ctx, ctx.admin)
+    statements = []
+    listener = lambda _conn, _cursor, statement, _params, _context, _many: statements.append(statement.lower())
+    event.listen(ctx.db.get_bind(), "before_cursor_execute", listener)
+    try:
+        jobs_page = client.get("/api/v1/admin/jobs?limit=25&offset=0")
+        job_selects = [sql for sql in statements if "from jobs" in sql]
+        assert jobs_page.status_code == 200 and len(jobs_page.json()["items"]) == 25
+        assert len(job_selects) == 2, statements  # bounded count plus one 25-row page
+        page_sql = next(sql for sql in job_selects if "limit" in sql)
+        assert "jobs.description" not in page_sql and "jobs.requirements" not in page_sql
+
+        statements.clear()
+        ctx.db.expunge_all()
+        source_rows = ctx.db.scalars(select(JobSource).order_by(JobSource.name)).all()
+        for source in source_rows:
+            ctx.db.scalar(select(func.count()).select_from(Job).where(Job.source_id == source.id, Job.status == "ACTIVE"))
+            _ = source.company.name if source.company else None
+        legacy_source_selects = sum(sql.lstrip().startswith("select") for sql in statements)
+        statements.clear()
+        sources = client.get("/api/v1/admin/job-sources")
+        assert sources.status_code == 200 and sources.json()[0]["job_count"] == 117
+        source_selects = [sql for sql in statements if sql.lstrip().startswith("select")]
+        assert legacy_source_selects == 3 and len(source_selects) == 1
+    finally:
+        event.remove(ctx.db.get_bind(), "before_cursor_execute", listener)
 
 
 def test_admin_jobs_search_and_status_filter_before_count_and_pagination(ctx):

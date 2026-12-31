@@ -7,7 +7,8 @@ import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, load_only
 
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -88,7 +89,14 @@ def get_current_user(
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     payload = decode_token(creds.credentials, "access")
-    user = db.get(User, payload["sub"])
+    user = db.scalar(
+        select(User).where(User.id == payload["sub"]).options(
+                load_only(
+                    User.id, User.email, User.role, User.is_active, User.token_version,
+                    User.created_at, User.password_enabled,
+                )
+        )
+    )
     if not user or not user.is_active or payload.get("ver", 0) != user.token_version:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account not found or disabled")
     return user

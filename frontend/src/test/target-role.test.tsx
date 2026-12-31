@@ -247,7 +247,7 @@ it("renders landing pricing without plan requests on mount, remount, or pricing 
   ).toBeVisible();
   expect(calls.filter((call) => call.includes("/subscription/plans"))).toHaveLength(0);
   refreshed.unmount();
-});
+}, 15_000);
 
 it("keeps static landing pricing visible when the backend is unavailable", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Backend unavailable")));

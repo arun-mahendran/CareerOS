@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { Company, Job } from "@/lib/data";
-import { USE_API, companyDirectory, jobs, type LiveJob } from "@/services/backend";
+import type { Job } from "@/lib/data";
+import { USE_API, jobs, type LiveJob } from "@/services/backend";
 
-export type JobCatalog = { jobs: Job[]; companies: Company[] };
+export type JobCatalog = { jobs: Job[] };
 
 /** Convert an employer-published listing without inventing match scores or missing details. */
 export function toCatalogJob(j: LiveJob): Job {
@@ -41,18 +41,9 @@ export function toCatalogJob(j: LiveJob): Job {
 export const jobCatalogQuery = queryOptions({
   queryKey: ["job-catalog"],
   queryFn: async (): Promise<JobCatalog> => {
-    if (!USE_API) return { jobs: [], companies: [] };
-    const [page, companies] = await Promise.all([
-      jobs.catalog({ page: 1, page_size: 25, sort: "newest" }),
-      companyDirectory.list(),
-    ]);
-    return {
-      jobs: page.items.map(toCatalogJob),
-      companies: companies.map((c) => ({
-        id: c.id, slug: c.slug, name: c.name, industry: c.industry ?? "Not specified", hq: c.headquarters ?? "Not specified",
-        website: c.website_url ?? "", careers: c.careers_url ?? "", logo: c.logo_url ?? "", about: c.description ?? "", activeJobs: c.active_jobs, followed: c.followed,
-      })),
-    };
+    if (!USE_API) return { jobs: [] };
+    const page = await jobs.catalog({ page: 1, page_size: 25, sort: "newest" });
+    return { jobs: page.items.map(toCatalogJob) };
   },
   staleTime: 180_000,
 });

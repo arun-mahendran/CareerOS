@@ -8,14 +8,14 @@ os.environ["JWT_SECRET_KEY"] = "maintenance-tests-only-not-a-production-secret"
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.core.security import require_admin, create_access_token
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models import User
+from app.models import PlatformSettings, User
 from app.models.user import Role
 from app.main import enforce_maintenance_mode
 from app.routers.notifications import router as notifications_router
@@ -105,6 +105,25 @@ def test_maintenance_middleware_reuses_its_database_session_for_the_route(monkey
     assert response.status_code == 200
     assert response.json() == {"reused": True}
     assert len(sessions) == 1
+
+
+def test_platform_settings_is_selected_once_within_a_protected_request():
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    PlatformSettings.__table__.create(engine)
+    statements = []
+    listener = lambda _conn, _cursor, statement, _params, _context, _many: statements.append(statement.lower())
+    with Session(engine, expire_on_commit=False) as db:
+        db.add(PlatformSettings(id="global", maintenance_enabled=False))
+        db.commit()
+        db.expunge_all()
+        event.listen(engine, "before_cursor_execute", listener)
+        settings = maintenance_service.get_platform_settings(db)
+        maintenance_service.require_auth_allowed(db, Role.CANDIDATE)
+        selects = [sql for sql in statements if "from platform_settings" in sql]
+        assert settings.maintenance_enabled is False
+        assert len(selects) == 1
+        event.remove(engine, "before_cursor_execute", listener)
+    engine.dispose()
 
 
 def test_status_endpoint_stays_available_and_unrelated_503_is_not_rewritten(monkeypatch):
