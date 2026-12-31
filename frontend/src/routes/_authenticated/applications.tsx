@@ -11,11 +11,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { jobCatalogQuery } from "@/lib/job-catalog";
+import { JobSearchPicker } from "@/components/job-search-picker";
 import { resumesQuery } from "@/lib/resume/service";
 import { applicationsQuery, countPendingFollowUps, createApplication, deleteApplication, fmtDate, followUpState, JOB_TYPES, STAGE_LABEL, STAGES, updateApplication, type Application, type AppInput, type Stage } from "@/lib/applications";
 import { listPendingFollowUps, type PendingFollowUp } from "@/lib/application-follow-ups";
-import { calendarEvents, type CalendarEventInput, type CalendarEventRecord } from "@/services/backend";
+import { calendarEvents, type CalendarEventInput, type CalendarEventRecord, type LiveJob } from "@/services/backend";
 import { cn } from "@/lib/utils";
 import { AdminPagination } from "@/components/admin/ui";
 
@@ -443,24 +443,24 @@ const emptyInput = (): AppInput => ({ status: "applied", company: "", title: "",
 
 function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; edit?: Application | undefined; existing: Application[]; onClose: () => void; onSaved: (value: AppInput) => void }) {
   const { data: resumes } = useQuery({ ...resumesQuery, enabled: open });
-  const catalog = useQuery({ ...jobCatalogQuery, enabled: open });
-  const jobs = catalog.data?.jobs ?? [];
   const [v, setV] = useState<AppInput>(emptyInput);
+  const [selectedJob, setSelectedJob] = useState<LiveJob | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     setErr({});
+    setSelectedJob(null);
     if (edit) { const { id: _i, fromCatalog: _f, history: _h, createdAt: _c, updatedAt: _u, ...rest } = edit; setV(rest); }
     else setV(emptyInput());
   }, [open, edit]);
   const set = <K extends keyof AppInput>(k: K, val: AppInput[K]) => setV((x) => ({ ...x, [k]: val }));
   const tracked = new Set(existing.map((a) => a.jobId));
 
-  function pickJob(id: string) {
-    const j = jobs.find((x) => x.id === id);
+  function pickJob(j: LiveJob | null) {
+    setSelectedJob(j);
     if (!j) return setV((x) => ({ ...x, jobId: "" }));
-    setV((x) => ({ ...x, jobId: j.id, company: j.company, title: j.title, location: j.location, jobUrl: j.portal, salary: j.salary, jobType: j.level === "Intern" ? "Internship" : "Full-time" }));
+    setV((x) => ({ ...x, jobId: j.id, company: j.company, title: j.title, location: j.location, jobUrl: j.apply_url, salary: j.salary ?? "", jobType: j.employment_type ?? "Full-time" }));
   }
 
   async function submit(e: React.FormEvent) {
@@ -500,12 +500,10 @@ function AppForm({ open, edit, existing, onClose, onSaved }: { open: boolean; ed
         <DialogHeader><DialogTitle>{edit ? "Edit application" : "Add application"}</DialogTitle><DialogDescription>Record a role from CareerOS or one you found elsewhere.</DialogDescription></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           {!edit && (
-            <label className="block text-xs font-medium">From CareerOS Opportunities <span className="font-normal text-muted-foreground">optional</span>
-              <select value={v.jobId ?? ""} onChange={(e) => pickJob(e.target.value)} className={cn(input, "mt-1.5")}>
-                <option value="">— A job I found outside CareerOS —</option>
-                {jobs.map((j) => <option key={j.id} value={j.id} disabled={tracked.has(j.id)}>{j.company} — {j.title}{tracked.has(j.id) ? " (already tracked)" : ""}</option>)}
-              </select>
-            </label>
+            <div className="block text-xs font-medium">From CareerOS Opportunities <span className="font-normal text-muted-foreground">optional</span>
+              <JobSearchPicker value={v.jobId || null} selectedJob={selectedJob} onSelect={pickJob} disabledJobIds={tracked} className="mt-1.5" />
+              {v.jobId && tracked.has(v.jobId) && <p className="mt-1 text-xs text-muted-foreground">This job is already tracked.</p>}
+            </div>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
             {F({ k: "company", label: "Company name", ph: "Company" })}

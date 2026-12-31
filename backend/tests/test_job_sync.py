@@ -13,14 +13,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import get_current_user
 from app.models import Company, FollowedCompany, Job, JobSkill, JobSource, Notification, Skill, User
-from app.routers.jobs import router as jobs_router
+from app.routers.jobs import opportunities as opportunities_router, router as jobs_router
 from app.routers.companies import router as companies_router
 from app.services import job_providers, job_service, job_sources
 from app.services.job_providers import NormalizedJob, ProviderError
@@ -70,7 +70,7 @@ def ctx():
         db.flush()
         db.add(FollowedCompany(user_id=users[0].id, company_id=co.id))
         db.commit()
-        yield SimpleNamespace(db=db, src=src, co=co, users=users)
+        yield SimpleNamespace(db=db, engine=engine, src=src, co=co, users=users)
     engine.dispose()
 
 
@@ -237,6 +237,7 @@ def test_api_filters_sort_pagination_and_demo_hidden(ctx, monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: ctx.users[0]
     c = TestClient(app)
     body = c.get("/jobs").json()
+    assert body["page_size"] == 25
     assert [i["title"] for i in body["items"]] == ["Designer", "Backend Engineer"]  # newest first, no demo
     assert body["meta"]["configured_sources"] == 1 and body["meta"]["healthy_sources"] == 1
     assert body["meta"]["new_jobs"] == 2 and all(i["is_new"] for i in body["items"])
@@ -247,6 +248,43 @@ def test_api_filters_sort_pagination_and_demo_hidden(ctx, monkeypatch):
     p2 = c.get("/jobs", params={"page": 2, "page_size": 1}).json()
     assert p2["total"] == 2 and [i["title"] for i in p2["items"]] == ["Backend Engineer"]
     assert c.get("/jobs", params={"include_demo": True}).json()["total"] == 2  # legacy demo rows can never be requested
+
+
+def test_opportunities_uses_lightweight_summary_and_twenty_five_default(ctx, monkeypatch):
+    patch_fetch(monkeypatch, [
+        nj("summary-1", "Backend Engineer", description="large role description " * 200),
+        nj("summary-2", "Data Engineer", description="large role description " * 200),
+    ])
+    job_sources.run_sync(ctx.db, ctx.src)
+    app = FastAPI()
+    app.include_router(jobs_router)
+    app.include_router(opportunities_router)
+    app.dependency_overrides[get_db] = lambda: ctx.db
+    app.dependency_overrides[get_current_user] = lambda: ctx.users[0]
+    client = TestClient(app)
+    statements = []
+    listener = lambda _conn, _cursor, statement, _params, _context, _many: statements.append(statement.lower())
+    event.listen(ctx.engine, "before_cursor_execute", listener)
+    try:
+        full = client.get("/jobs")
+        full_statements = statements[:]
+        statements.clear()
+        summary = client.get("/opportunities")
+        summary_statements = statements[:]
+    finally:
+        event.remove(ctx.engine, "before_cursor_execute", listener)
+
+    body = summary.json()
+    assert body["page_size"] == 25 and len(body["items"]) == 2
+    assert "description" not in body["items"][0] and "skills" not in body["items"][0]
+    assert body["items"][0]["company_logo_url"] is None
+    assert len(summary.content) < len(full.content)
+    assert len(full.content) - len(summary.content) >= 8_000
+    job_select = next(sql for sql in summary_statements if "jobs.apply_url" in sql)
+    selected_columns = job_select.split(" from ", 1)[0]
+    assert "jobs.description" not in selected_columns and "jobs.requirements" not in selected_columns
+    assert len(full_statements) == 8
+    assert len(summary_statements) == 5
 
 
 def test_company_directory_and_intelligence_use_eligible_jobs(ctx):

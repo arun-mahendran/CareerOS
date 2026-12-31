@@ -48,6 +48,29 @@ class JobOut(BaseModel):
     is_new: bool = False
 
 
+class JobSummaryOut(BaseModel):
+    id: str
+    slug: str
+    title: str
+    company_id: str
+    company: str
+    company_logo_url: str | None = None
+    location: str
+    work_mode: str
+    level: str
+    salary: str | None
+    posted_at: datetime
+    updated_at: datetime | None
+    employment_type: str | None = None
+    department: str | None = None
+    first_seen_at: datetime | None = None
+    posted_at_known: bool = False
+    is_new: bool = False
+    apply_url: str
+    source: dict[str, str]
+    saved: bool = False
+
+
 class JobPageMeta(BaseModel):
     last_successful_sync: datetime | None
     configured_sources: int
@@ -59,6 +82,14 @@ class JobPageMeta(BaseModel):
 
 class JobPage(BaseModel):
     items: list[JobOut]
+    total: int
+    page: int
+    page_size: int
+    meta: JobPageMeta | None = None
+
+
+class JobSummaryPage(BaseModel):
+    items: list[JobSummaryOut]
     total: int
     page: int
     page_size: int

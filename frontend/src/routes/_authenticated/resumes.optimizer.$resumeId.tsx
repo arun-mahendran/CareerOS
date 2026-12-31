@@ -42,7 +42,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { jobCatalogQuery } from "@/lib/job-catalog";
+import { JobSearchPicker } from "@/components/job-search-picker";
 import {
   emptyResume,
   normalize,
@@ -63,7 +63,7 @@ import {
 import { createResume, resumesQuery } from "@/lib/resume/service";
 import { exportPdf } from "@/lib/resume/export";
 import { ApiError, isMaintenanceRejection, retryTransientApiRequest } from "@/services/api";
-import { ai, USE_API } from "@/services/backend";
+import { ai, jobs, USE_API } from "@/services/backend";
 import { subscriptionStatusQuery } from "@/lib/subscription";
 import { cn } from "@/lib/utils";
 
@@ -94,7 +94,6 @@ function ResumeOptimizerPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resumesQueryResult = useQuery(resumesQuery);
-  const jobsQuery = useQuery(jobCatalogQuery);
   const subscriptionQuery = useQuery({ ...subscriptionStatusQuery, enabled: USE_API });
   const records = resumesQueryResult.data ?? [];
   const record = records.find((item) => item.id === resumeId);
@@ -111,6 +110,7 @@ function ResumeOptimizerPage() {
   const currentVersion = versions.find((item) => item.record.id === record?.id)?.version ?? null;
   const currentTitle = record ? resumeVersionTitle(record.title, currentVersion) : "";
   const [jobId, setJobId] = useState(record?.target_job_id ?? "");
+  const selectedJobQuery = useQuery({ queryKey: ["job-details", jobId], queryFn: () => jobs.get(jobId), enabled: Boolean(USE_API && jobId), staleTime: 60_000 });
   const [jobDescription, setJobDescription] = useState("");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analysisCompletedAt, setAnalysisCompletedAt] = useState<string | null>(null);
@@ -151,9 +151,9 @@ function ResumeOptimizerPage() {
 
   useEffect(() => {
     if (!jobId) return;
-    const selected = jobsQuery.data?.jobs.find((item) => item.id === jobId);
-    if (selected) setJobDescription(jobDescriptionForAnalysis(selected));
-  }, [jobId, jobsQuery.data]);
+    const selected = selectedJobQuery.data;
+    if (selected) setJobDescription(jobDescriptionForAnalysis({ about: selected.description, responsibilities: selected.requirements }));
+  }, [jobId, selectedJobQuery.data]);
 
   const analyze = useMutation({
     mutationFn: async () => {
@@ -161,7 +161,7 @@ function ResumeOptimizerPage() {
         throw new Error("AI Resume Intelligence requires a configured FastAPI backend.");
       if (!subscriptionQuery.data?.analysis_allowed)
         throw new Error("Your free resume analyses are used. Upgrade to Premium to continue.");
-      const selectedJob = jobsQuery.data?.jobs.find((item) => item.id === jobId);
+      const selectedJob = selectedJobQuery.data;
       const { payload, resume } = buildResumeAnalysisPayload(
         data,
         selectedJob?.title ?? record?.target_role ?? data.personal.title,
@@ -218,7 +218,7 @@ function ResumeOptimizerPage() {
       }));
       const nextData = accepted.reduce((current, change) => applyChange(current, change), data);
       const version = nextVersion;
-      const selectedJob = jobsQuery.data?.jobs.find((item) => item.id === jobId);
+      const selectedJob = selectedJobQuery.data;
       const saved = await createResume({
         title: resumeVersionTitle(selectedJob?.title ?? record.title, version),
         target_role: selectedJob?.title ?? record.target_role,
@@ -378,25 +378,9 @@ function ResumeOptimizerPage() {
                   <div className="mt-5 space-y-3">
                     <label className="block text-xs font-medium">
                       Compare against a CareerOS job listing
-                      <select
-                        value={jobId}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setJobId(value);
-                          const selected = jobsQuery.data?.jobs.find((item) => item.id === value);
-                          if (selected) setJobDescription(jobDescriptionForAnalysis(selected));
-                        }}
-                        className={cn(input, "mt-1.5")}
-                      >
-                        <option value="">No job selected</option>
-                        {(jobsQuery.data?.jobs ?? []).map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.company} — {item.title}
-                          </option>
-                        ))}
-                      </select>
+                      <JobSearchPicker value={jobId || null} selectedJob={selectedJobQuery.data} onSelect={(selected) => { setJobId(selected?.id ?? ""); if (selected) setJobDescription(jobDescriptionForAnalysis({ about: selected.description, responsibilities: selected.requirements })); }} className="mt-1.5" />
                     </label>
-                    {jobsQuery.isError && (
+                    {selectedJobQuery.isError && (
                       <p className="text-xs text-muted-foreground">
                         Job listings could not be loaded. You can still paste a job description
                         below.

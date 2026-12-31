@@ -98,8 +98,7 @@ function Skills() {
     staleTime: 30_000,
   });
   const searchResultsAreCurrent = jobSearch.trim() === debouncedJobSearch;
-  const searchedJob = jobId ? jobSearchQuery.data?.items.find((item) => item.id === jobId) : undefined;
-  const selectedJobLive = searchedJob ?? selectedJobQuery.data ?? null;
+  const selectedJobLive = selectedJobQuery.data ?? null;
   const job = useMemo(() => selectedJobLive ? toCatalogJob(selectedJobLive) : null, [selectedJobLive]);
   const selectedCompany = job ? companyDirectoryQuery.data?.find((company) => company.id === job.companyId) : null;
   const premium = USE_API && !subscription.isFetching && !subscription.isError
@@ -153,11 +152,16 @@ function Skills() {
     setJobSearch("");
     setJobPickerOpen(true);
   };
-  const selectJob = (selected: LiveJob) => {
-    qc.setQueryData(["skill-job-details", selected.id], selected);
-    setJobPickerOpen(false);
-    setJobSearch("");
-    nav({ search: { job: selected.id } });
+  const selectJob = async (selected: Pick<LiveJob, "id">) => {
+    try {
+      const details = await jobs.get(selected.id);
+      qc.setQueryData(["skill-job-details", selected.id], details);
+      setJobPickerOpen(false);
+      setJobSearch("");
+      await nav({ search: { job: selected.id } });
+    } catch {
+      toast.error("Couldn't load this job. Please try again.");
+    }
   };
 
   if (profile.isLoading || skillsQ.isLoading) {
@@ -416,7 +420,7 @@ function Skills() {
                         <CommandEmpty>No listings match this search. Try a different title, company, or location.</CommandEmpty>
                         {jobSearchQuery.data?.items.map((item) => {
                           const company = companyDirectoryQuery.data?.find((entry) => entry.id === item.company_id);
-                          return <CommandItem key={item.id} value={`${item.title} ${item.company} ${item.location}`} onSelect={() => selectJob(item)} className="cursor-pointer gap-3 rounded-lg px-3 py-2.5">
+                          return <CommandItem key={item.id} value={`${item.title} ${item.company} ${item.location}`} onSelect={() => void selectJob(item)} className="cursor-pointer gap-3 rounded-lg px-3 py-2.5">
                             <CompanyMark name={item.company} {...(company?.logo_url ? { logo: company.logo_url } : {})} />
                             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{[item.company, item.location !== "Not specified" ? item.location : null].filter(Boolean).join(" · ")}</span></span>
                             {jobId === item.id && <Check className="size-4 shrink-0 text-primary" />}

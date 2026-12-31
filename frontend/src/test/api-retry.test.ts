@@ -8,10 +8,10 @@ afterEach(() => {
 });
 
 describe("API query retry policy", () => {
-  it("does not retry unread-count failures and deduplicates short remounts", () => {
+  it("does not retry unread-count failures and deduplicates remounts for two minutes", () => {
     expect(unreadNotificationsQuery.retry).toBe(false);
-    expect(unreadNotificationsQuery.staleTime).toBe(30_000);
-    expect(unreadNotificationsQuery.refetchInterval).toBe(60_000);
+    expect(unreadNotificationsQuery.staleTime).toBe(120_000);
+    expect(unreadNotificationsQuery.refetchInterval).toBeUndefined();
   });
 
   it("retries one time for network and server failures", () => {

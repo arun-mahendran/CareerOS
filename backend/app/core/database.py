@@ -1,6 +1,7 @@
 from collections.abc import Generator
 from datetime import datetime
 
+from fastapi import Request
 from sqlalchemy import DateTime, create_engine, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -29,7 +30,11 @@ class TimestampMixin:
     )
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db(request: Request) -> Generator[Session, None, None]:
+    request_session = getattr(request.state, "db", None)
+    if request_session is not None:
+        yield request_session
+        return
     db = SessionLocal()
     try:
         yield db

@@ -38,26 +38,27 @@ export function toCatalogJob(j: LiveJob): Job {
   };
 }
 
-async function allLiveJobs() {
-  const first = await jobs.list({ page: 1, page_size: 100, sort: "newest" });
-  const pages = Math.ceil(first.total / first.page_size);
-  if (pages <= 1) return first.items;
-  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => jobs.list({ page: i + 2, page_size: 100, sort: "newest" })));
-  return [first, ...rest].flatMap((p) => p.items);
-}
-
 export const jobCatalogQuery = queryOptions({
   queryKey: ["job-catalog"],
   queryFn: async (): Promise<JobCatalog> => {
     if (!USE_API) return { jobs: [], companies: [] };
-    const [liveJobs, companies] = await Promise.all([allLiveJobs(), companyDirectory.list()]);
+    const [page, companies] = await Promise.all([
+      jobs.catalog({ page: 1, page_size: 25, sort: "newest" }),
+      companyDirectory.list(),
+    ]);
     return {
-      jobs: liveJobs.map(toCatalogJob),
+      jobs: page.items.map(toCatalogJob),
       companies: companies.map((c) => ({
         id: c.id, slug: c.slug, name: c.name, industry: c.industry ?? "Not specified", hq: c.headquarters ?? "Not specified",
         website: c.website_url ?? "", careers: c.careers_url ?? "", logo: c.logo_url ?? "", about: c.description ?? "", activeJobs: c.active_jobs, followed: c.followed,
       })),
     };
   },
+  staleTime: 180_000,
+});
+
+export const recentJobsQuery = queryOptions({
+  queryKey: ["opportunities", "recent"],
+  queryFn: () => jobs.list({ page: 1, page_size: 3, sort: "newest" }),
   staleTime: 60_000,
 });

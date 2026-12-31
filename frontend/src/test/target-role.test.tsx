@@ -34,6 +34,7 @@ let passwordEnabled: boolean;
 let subscriptionPlan: "FREE" | "PREMIUM";
 let client: QueryClient;
 const calls: string[] = [];
+const requestUrls: string[] = [];
 const patch = vi.fn<(role: string) => Promise<Response>>();
 const createResume = vi.fn();
 let maintenanceStatusResponse: () => Promise<Response>;
@@ -57,6 +58,7 @@ beforeEach(() => {
       support_email: null,
     });
   calls.length = 0;
+  requestUrls.length = 0;
   lastChangePasswordBody = null;
   createResume.mockClear();
   auth.invalidate();
@@ -79,6 +81,7 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
+    requestUrls.push(url);
     calls.push(`${init.method} ${path}`);
     if (path === "/data/profiles" && init.method === "PATCH") {
       return patch(JSON.parse(String(init.body)).target_role);
@@ -317,6 +320,14 @@ it("does not check maintenance on landing, authenticated refresh, or authenticat
   expect(calls.filter((call) => call.includes("/system/maintenance"))).toHaveLength(0);
   expect(screen.queryByText(/Checking CareerOS status/)).not.toBeInTheDocument();
   view.unmount();
+});
+
+it("loads only the three dashboard job cards", async () => {
+  dashboard();
+  await waitFor(() => expect(requestUrls.some((url) => new URL(url).pathname === "/opportunities")).toBe(true));
+  const opportunityRequests = requestUrls.filter((url) => new URL(url).pathname === "/opportunities");
+  expect(opportunityRequests).toHaveLength(1);
+  expect(new URL(opportunityRequests[0]!).searchParams.get("page_size")).toBe("3");
 });
 
 it("checks maintenance on login and registration before allowing auth requests", async () => {

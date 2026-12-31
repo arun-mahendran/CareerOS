@@ -103,9 +103,9 @@ def skill_demand(db: Session, company_id: str, *, query: str | None, category: s
     scope = _jobs(company_id)
     if department:
         scope = scope.where(Job.department == department)
-    eligible = db.scalar(select(func.count()).select_from(scope.subquery())) or 0
     counts = dict(db.execute(scope.with_only_columns(
         Job.skill_extraction_status, func.count()).group_by(Job.skill_extraction_status)).all())
+    eligible = sum(counts.values())
     analyzed = counts.get("ANALYZED", 0)
     insufficient = counts.get("INSUFFICIENT", 0)
     failed = counts.get("FAILED", 0)
@@ -133,7 +133,9 @@ def skill_demand(db: Session, company_id: str, *, query: str | None, category: s
                 "demand_percent": round(100 * row[3] / analyzed, 1) if analyzed else 0.0}
     rows = db.execute(grouped.order_by(func.count(func.distinct(Job.id)).desc(), Skill.name)
                       .offset((page - 1) * page_size).limit(page_size)).all()
-    tops = db.execute(grouped.order_by(func.count(func.distinct(Job.id)).desc(), Skill.name).limit(10)).all()
+    tops = rows[:10] if page == 1 and page_size >= 10 else db.execute(
+        grouped.order_by(func.count(func.distinct(Job.id)).desc(), Skill.name).limit(10)
+    ).all()
     categories = db.scalars(select(Skill.category).join(JobSkill, JobSkill.skill_id == Skill.id)
                             .join(Job, Job.id == JobSkill.job_id).join(JobSource, JobSource.id == Job.source_id).where(
                                 Job.company_id == company_id, Job.status == "ACTIVE", JobSource.enabled.is_(True),

@@ -55,7 +55,9 @@ import { ResumePreview } from "@/components/resume/preview";
 import { ResumeDocument, RESUME_CSS } from "@/components/resume/resume-document";
 import { ResumeThumbnail } from "@/components/resume/thumbnail";
 import { inputCls } from "@/components/resume/fields";
-import { jobCatalogQuery } from "@/lib/job-catalog";
+import { jobCatalogQuery, toCatalogJob } from "@/lib/job-catalog";
+import { JobSearchPicker } from "@/components/job-search-picker";
+import { jobs } from "@/services/backend";
 import { profileQuery, savedJobsQuery } from "@/lib/user-data";
 import {
   atsReadiness,
@@ -1287,13 +1289,8 @@ function DesignStep({
   jobId: string | null;
   setJobId: (j: string | null) => void;
 }) {
-  const { data: saved } = useQuery(savedJobsQuery);
-  const catalog = useQuery(jobCatalogQuery);
-  const savedIds = new Set((saved ?? []).map((s) => s.job_id));
-  const jobs = [...(catalog.data?.jobs ?? [])].sort(
-    (a, b) => Number(savedIds.has(b.id)) - Number(savedIds.has(a.id)),
-  );
-  const job = jobs.find((j) => j.id === jobId);
+  const selectedJobQuery = useQuery({ queryKey: ["job-details", jobId], queryFn: () => jobs.get(jobId!), enabled: Boolean(jobId) && USE_API, staleTime: 60_000 });
+  const job = selectedJobQuery.data ? toCatalogJob(selectedJobQuery.data) : undefined;
   const align = useMemo(() => (job ? jobAlignment(data, job) : null), [data, job]);
   const q = useMemo(() => qualityChecks(data), [data]);
   const ex = new Set(data.exclude ?? []);
@@ -1345,19 +1342,7 @@ function DesignStep({
         sub="Compares this resume with the skills a job lists. It never adds skills for you."
         icon={Target}
       >
-        <select
-          value={jobId ?? ""}
-          onChange={(e) => setJobId(e.target.value || null)}
-          className={inputCls}
-        >
-          <option value="">General resume for {data.personal.title || "my target role"}</option>
-          {jobs.map((j) => (
-            <option key={j.id} value={j.id}>
-              {savedIds.has(j.id) ? "★ " : ""}
-              {j.company} — {j.title}
-            </option>
-          ))}
-        </select>
+        <JobSearchPicker value={jobId} selectedJob={selectedJobQuery.data} onSelect={(selected) => setJobId(selected?.id ?? null)} placeholder={`Search jobs for ${data.personal.title || "your target role"}`} />
         {job && align && (
           <div className="mt-4 space-y-4">
             <div className="flex items-center gap-4 rounded-lg bg-surface p-4">

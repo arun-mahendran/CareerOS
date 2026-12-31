@@ -7,7 +7,6 @@ import { CompanyMark } from "@/components/brand";
 import { Skeleton } from "@/components/ui/skeleton";
 import { jobs, type JobFilters } from "@/services/backend";
 import { useSavedJobs } from "@/lib/use-save-job";
-import { toCatalogJob } from "@/lib/job-catalog";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +19,7 @@ const POSTED_RANGES = [
   { label: "Past 7 days", value: "7d" },
   { label: "Past 30 days", value: "30d" },
 ] as const;
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 25;
 
 function useDebounced<T>(v: T, ms = 350) {
   const [d, setD] = useState(v);
@@ -31,7 +30,7 @@ function useDebounced<T>(v: T, ms = 350) {
   return d;
 }
 
-/** Opportunities from the CareerOS server (PostgreSQL), refreshed on open and every few minutes. */
+/** Opportunities are server-filtered and paginated. Cached results refresh on later visits as needed. */
 export function LiveOpportunities({ candidateMobile = false }: { candidateMobile?: boolean }) {
   const [q, setQ] = useState("");
   const [location, setLocation] = useState("");
@@ -52,8 +51,8 @@ export function LiveOpportunities({ candidateMobile = false }: { candidateMobile
     queryKey: ["opportunities", filters],
     queryFn: () => jobs.list(filters),
     placeholderData: keepPreviousData,
-    refetchInterval: 5 * 60_000,
-    refetchOnWindowFocus: true,
+    staleTime: 120_000,
+    refetchOnWindowFocus: false,
   });
   const data = res.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
@@ -129,7 +128,17 @@ export function LiveOpportunities({ candidateMobile = false }: { candidateMobile
                 </a>
                 <button
                   aria-label={st ? "Unsave" : "Save"}
-                  onClick={() => (st ? remove.mutate(j.id) : save.mutate({ jobId: j.id, job: toCatalogJob(j) }))}
+                  onClick={() => (st ? remove.mutate(j.id) : save.mutate({
+                    jobId: j.id,
+                    job: {
+                      company: j.company,
+                      title: j.title,
+                      location: j.location,
+                      portal: j.apply_url,
+                      salary: j.salary ?? "Not specified",
+                      level: j.employment_type?.toLowerCase() === "internship" || j.level.toLowerCase().includes("intern") ? "Intern" : "Not specified",
+                    },
+                  }))}
                   className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   {st ? <BookmarkCheck className="size-4 text-primary" /> : <Bookmark className="size-4" />}

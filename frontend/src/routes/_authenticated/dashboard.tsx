@@ -20,7 +20,7 @@ import { CompanyMark } from "@/components/brand";
 import { Skeleton } from "@/components/ui/skeleton";
 import { progressQuery, profileQuery } from "@/lib/user-data";
 import { useSavedJobs } from "@/lib/use-save-job";
-import { jobCatalogQuery } from "@/lib/job-catalog";
+import { recentJobsQuery } from "@/lib/job-catalog";
 import { findRoadmap } from "@/lib/roadmap/catalog";
 import { ROLE_REQUIREMENTS, analyze, readiness, userSkillsQuery } from "@/lib/skills/model";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ function Dashboard() {
   const { data: profile } = useQuery(profileQuery);
   const { data: done = [] } = useQuery(progressQuery);
   const skillsQ = useQuery(userSkillsQuery);
-  const catalog = useQuery(jobCatalogQuery);
+  const catalog = useQuery(recentJobsQuery);
   const { save, remove, statusOf } = useSavedJobs();
 
   const rm = findRoadmap(profile?.target_role);
@@ -58,7 +58,7 @@ function Dashboard() {
   const skillPct = readiness(analyzed) ?? 0;
   const readinessPct = assessed ? Math.round(skillPct * 0.6 + roadmapPct * 0.4) : roadmapPct;
   const first = (profile?.full_name || profile?.email?.split("@")[0] || "").split(" ")[0];
-  const recent = (catalog.data?.jobs ?? []).slice(0, 3);
+  const recent = catalog.data?.items ?? [];
 
   return (
     <div className="space-y-5 sm:space-y-8">
@@ -87,27 +87,34 @@ function Dashboard() {
           : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {recent.map((j, i) => {
               const st = statusOf(j.id);
-              const company = catalog.data?.companies.find((c) => c.id === j.companyId)
-                ?? catalog.data?.companies.find((c) => c.name === j.company);
               return (
                 <div key={j.id} className="lift relative flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-soft animate-rise" style={{ animationDelay: `${200 + i * 80}ms` }}>
                   <div className="flex min-w-0 items-start gap-3">
-                    <CompanyMark name={j.company} {...(company ? { logo: company.logo } : {})} />
+                    <CompanyMark name={j.company} {...(j.company_logo_url ? { logo: j.company_logo_url } : {})} />
                     <div className="min-w-0 flex-1">
                       <Link to="/jobs/$jobId" params={{ jobId: j.id }} className="block min-w-0">
                         <p className="line-clamp-2 break-words text-sm font-semibold leading-5 hover:text-primary [overflow-wrap:anywhere]">{j.title}</p>
                       </Link>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">{j.company}</p>
                     </div>
-                    <span className="shrink-0 pt-0.5 text-[11px] text-muted-foreground">{j.posted}</span>
+                    <span className="shrink-0 pt-0.5 text-[11px] text-muted-foreground">{j.posted_at_known ? new Date(j.posted_at).toLocaleDateString() : "Posting date unavailable"}</span>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pr-8 text-xs text-muted-foreground">
                     <span className="flex min-w-0 items-center gap-1"><MapPin className="size-3.5 shrink-0" /><span className="truncate">{j.location}</span></span>
-                    {j.employmentType && <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] text-accent-foreground">{j.employmentType}</span>}
-                    {j.level !== "Not specified" && !j.employmentType && <span className="flex items-center gap-1"><Briefcase className="size-3.5" />{j.level}</span>}
-                    {j.match !== null && <span className="rounded-full bg-tint-green px-2 py-0.5 text-[11px] font-medium text-tint-green-ink">{j.match}% match</span>}
+                    {j.employment_type && <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] text-accent-foreground">{j.employment_type}</span>}
+                    {j.level !== "Not specified" && !j.employment_type && <span className="flex items-center gap-1"><Briefcase className="size-3.5" />{j.level}</span>}
                   </div>
-                  <button aria-label={st ? "Unsave" : "Save"} onClick={() => (st ? remove.mutate(j.id) : save.mutate({ jobId: j.id, job: j }))} className="absolute right-3 bottom-3 rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <button aria-label={st ? "Unsave" : "Save"} onClick={() => (st ? remove.mutate(j.id) : save.mutate({
+                    jobId: j.id,
+                    job: {
+                      company: j.company,
+                      title: j.title,
+                      location: j.location,
+                      portal: j.apply_url,
+                      salary: j.salary ?? "Not specified",
+                      level: j.employment_type?.toLowerCase() === "internship" || j.level.toLowerCase().includes("intern") ? "Intern" : "Not specified",
+                    },
+                  }))} className="absolute right-3 bottom-3 rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {st ? <BookmarkCheck className="size-4 text-primary" /> : <Bookmark className="size-4" />}
                   </button>
                 </div>

@@ -65,7 +65,7 @@ def compatibility(company_id: str, user: CurrentUser, db: DB, response: Response
 
 @router.get("/{company_id}/jobs", response_model=JobPage)
 def company_jobs(company_id: str, user: CurrentUser, db: DB, page: int = Query(1, ge=1),
-                 page_size: int = Query(20, ge=1, le=100),
+                 page_size: int = Query(25, ge=1, le=100),
                  q: str | None = Query(None, max_length=120),
                  skill: str | None = Query(None, min_length=1, max_length=120),
                  department: str | None = Query(None, min_length=1, max_length=160)):

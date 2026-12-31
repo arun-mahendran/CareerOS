@@ -674,6 +674,29 @@ export type LiveJobPage = {
     includes_demo: boolean;
   } | null;
 };
+export type LiveJobSummary = {
+  id: string;
+  slug: string;
+  title: string;
+  company_id: string;
+  company: string;
+  company_logo_url: string | null;
+  location: string;
+  work_mode: string;
+  level: string;
+  salary: string | null;
+  posted_at: string;
+  posted_at_known: boolean;
+  updated_at: string | null;
+  first_seen_at: string | null;
+  employment_type: string | null;
+  department: string | null;
+  is_new: boolean;
+  apply_url: string;
+  source: { name: string };
+  saved: boolean;
+};
+export type LiveJobSummaryPage = Omit<LiveJobPage, "items"> & { items: LiveJobSummary[] };
 export type JobFilters = {
   [K in "q" | "mode" | "location" | "company_id" | "employment_type" | "skill" | "sort"]?:
     string | undefined;
@@ -718,7 +741,8 @@ export type SyncResult = {
 };
 
 export const jobs = {
-  list: (f: JobFilters) => request<LiveJobPage>("/opportunities", { query: f }),
+  list: (f: JobFilters) => request<LiveJobSummaryPage>("/opportunities", { query: f }),
+  catalog: (f: JobFilters) => request<LiveJobPage>("/jobs", { query: f }),
   get: (id: string) => request<LiveJob>(`/jobs/${encodeURIComponent(id)}`),
 };
 
@@ -875,7 +899,7 @@ export const companyDirectory = {
   jobs: (
     id: string,
     page = 1,
-    page_size = 20,
+    page_size = 25,
     filters: { q?: string; skill?: string; department?: string } = {},
   ) =>
     request<LiveJobPage>(`/companies/${encodeURIComponent(id)}/jobs`, {

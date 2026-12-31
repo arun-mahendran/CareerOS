@@ -73,7 +73,13 @@ def get(db: Session, user_id: str, cid: str) -> dict:
     c = db.scalar(select(Company).where(or_(Company.id == cid, Company.slug == cid)))
     if not c:
         raise HTTPException(404, "Company not found")
-    return out(c, _counts(db), _followed(db, user_id))
+    active_jobs = db.scalar(select(func.count(Job.id)).join(JobSource).where(
+        Job.company_id == c.id, Job.status == "ACTIVE", JobSource.enabled.is_(True), JobSource.is_demo.is_(False)
+    )) or 0
+    followed = db.scalar(select(exists(select(FollowedCompany.id).where(
+        FollowedCompany.company_id == c.id, FollowedCompany.user_id == user_id
+    ))))
+    return out(c, {c.id: active_jobs}, {c.id} if followed else set())
 
 
 def follow(db: Session, user_id: str, cid: str, on: bool) -> None:

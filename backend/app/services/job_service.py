@@ -1,6 +1,6 @@
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, contains_eager, load_only, selectinload
 
 from datetime import timedelta
 
@@ -46,28 +46,59 @@ def job_out(job: Job, saved: bool = False) -> dict:
     }
 
 
-def _base():
+def job_summary_out(job: Job, saved: bool = False) -> dict:
+    verified_posting_date = bool(job.posted_at_known and job.source.provider in VERIFIED_PUBLICATION_PROVIDERS)
+    return {
+        "id": job.id, "slug": job.slug, "title": job.title, "company_id": job.company_id,
+        "company": job.company.name, "company_logo_url": job.company.logo_url,
+        "location": job.location, "work_mode": job.work_mode, "level": job.level, "salary": job.salary,
+        "posted_at": job.posted_at, "updated_at": job.source_updated_at,
+        "employment_type": job.employment_type, "department": job.department,
+        "first_seen_at": job.first_seen_at, "posted_at_known": verified_posting_date,
+        "is_new": is_new(job), "apply_url": job.apply_url,
+        "source": {"name": job.source.name}, "saved": saved,
+    }
+
+
+def _base(summary: bool = False):
     stmt = (select(Job).join(Job.company).join(Job.source)
             .where(Job.status == "ACTIVE", JobSource.enabled.is_(True), JobSource.is_demo.is_(False)))
+    if summary:
+        return stmt.options(
+            load_only(Job.id, Job.slug, Job.title, Job.company_id, Job.source_id, Job.location, Job.work_mode,
+                      Job.level, Job.salary, Job.source_updated_at, Job.employment_type, Job.department,
+                      Job.first_seen_at, Job.posted_at_known, Job.posted_at, Job.apply_url),
+            contains_eager(Job.company).load_only(Company.name, Company.logo_url),
+            contains_eager(Job.source).load_only(JobSource.name, JobSource.provider, JobSource.is_demo),
+        )
     return (stmt
             .options(selectinload(Job.company), selectinload(Job.source),
                      selectinload(Job.skills).selectinload(JobSkill.skill)))
 
 
-def saved_ids(db: Session, user_id: str) -> set[str]:
-    return set(db.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user_id)).all())
+def saved_ids(db: Session, user_id: str, job_ids: list[str] | None = None) -> set[str]:
+    stmt = select(SavedJob.job_id).where(SavedJob.user_id == user_id)
+    if job_ids is not None:
+        if not job_ids:
+            return set()
+        stmt = stmt.where(SavedJob.job_id.in_(job_ids))
+    return set(db.scalars(stmt).all())
 
 
 def page_meta(db: Session) -> dict:
-    real = select(JobSource).where(JobSource.is_demo.is_(False), JobSource.provider.is_not(None))
-    srcs = db.scalars(real).all()
+    real = (JobSource.is_demo.is_(False), JobSource.provider.is_not(None))
+    source_counts = db.execute(select(
+        func.count(JobSource.id),
+        func.count(JobSource.id).filter(JobSource.enabled.is_(True), JobSource.status == "OK",
+                                        JobSource.validated_at.is_not(None)),
+        func.max(JobSource.last_success_at),
+    ).where(*real)).one()
     window = get_settings().NEW_JOB_WINDOW_HOURS
     new_jobs = db.scalar(select(func.count()).select_from(Job).join(Job.source).where(
         Job.status == "ACTIVE", JobSource.is_demo.is_(False), JobSource.enabled.is_(True),
         Job.first_seen_at >= utcnow() - timedelta(hours=window))) or 0
-    last = max((s.last_success_at for s in srcs if s.last_success_at), default=None)
-    return {"last_successful_sync": last, "configured_sources": len(srcs),
-            "healthy_sources": sum(1 for s in srcs if s.enabled and s.status == "OK" and s.validated_at),
+    return {"last_successful_sync": source_counts[2], "configured_sources": source_counts[0],
+            "healthy_sources": source_counts[1],
             "new_jobs": new_jobs, "new_window_hours": window, "includes_demo": False}
 
 
@@ -75,8 +106,8 @@ def list_jobs(db: Session, user_id: str, q: str | None, mode: str | None, level:
               location: str | None, company_id: str | None, sort: str, page: int, page_size: int,
               employment_type: str | None = None, skill: str | None = None, remote: bool | None = None,
               new_only: bool = False, posted_within: str | None = None,
-              department: str | None = None) -> dict:
-    stmt = _base()
+              department: str | None = None, summary: bool = False) -> dict:
+    stmt = _base(summary)
     if posted_within:
         now = utcnow()
         duration = POSTED_WITHIN.get(posted_within)
@@ -111,10 +142,12 @@ def list_jobs(db: Session, user_id: str, q: str | None, mode: str | None, level:
         stmt = stmt.where(Job.location.ilike(f"%{location}%"))
     if company_id:
         stmt = stmt.where(Job.company_id == company_id)
-    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    count_rows = stmt.order_by(None).with_only_columns(Job.id).subquery()
+    total = db.scalar(select(func.count()).select_from(count_rows)) or 0
     rows = db.scalars(stmt.order_by(SORTS.get(sort, SORTS["newest"]), Job.id).offset((page - 1) * page_size).limit(page_size)).all()
-    ids = saved_ids(db, user_id)
-    return {"items": [job_out(j, j.id in ids) for j in rows], "total": total, "page": page, "page_size": page_size,
+    ids = saved_ids(db, user_id, [j.id for j in rows])
+    serialize = job_summary_out if summary else job_out
+    return {"items": [serialize(j, j.id in ids) for j in rows], "total": total, "page": page, "page_size": page_size,
             "meta": page_meta(db)}
 
 

@@ -10,14 +10,14 @@ import {
 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { profileQuery, savedJobsQuery } from "@/lib/user-data";
-import { jobCatalogQuery } from "@/lib/job-catalog";
+import { profileQuery } from "@/lib/user-data";
+import { JobSearchPicker } from "@/components/job-search-picker";
 import { TARGET_ROLE_NAMES, findRoadmap } from "@/lib/roadmap/catalog";
 import { ROLE_REQUIREMENTS, analyze, userSkillsQuery } from "@/lib/skills/model";
 import { COACH, TYPE_LABEL, pickQuestions, shuffle, type Difficulty, type InterviewType, type Question } from "@/lib/interview/bank";
 import { createSession, sessionsQuery, updateSession, type Answer, type Feedback, type Session } from "@/lib/interview/sessions";
 import { evaluateAnswer, modelAnswer } from "@/lib/interview/coach.functions";
-import { ai, USE_API } from "@/services/backend";
+import { ai, companyDirectory, jobs, USE_API, type LiveJob } from "@/services/backend";
 import { cn } from "@/lib/utils";
 
 type Search = { job?: string; company?: string };
@@ -92,38 +92,41 @@ function Interviews() {
 function Setup({ role, search, onStarted, recent, onOpen }: { role: string | null; search: Search; onStarted: (id: string) => void; recent: Session[]; onOpen: (s: Session) => void }) {
   const qc = useQueryClient();
   const skillsQ = useQuery(userSkillsQuery);
-  const savedQ = useQuery(savedJobsQuery);
-  const catalog = useQuery(jobCatalogQuery);
-  const jobs = catalog.data?.jobs ?? [];
-  const companies = catalog.data?.companies ?? [];
-  const presetJob = search.job ? jobs.find((j) => j.id === search.job) : undefined;
+  const companiesQuery = useQuery({ queryKey: ["interview-companies"], queryFn: companyDirectory.list, enabled: USE_API, staleTime: 180_000 });
+  const presetJobQuery = useQuery({ queryKey: ["job-details", search.job], queryFn: () => jobs.get(search.job!), enabled: Boolean(USE_API && search.job), staleTime: 60_000 });
+  const companies = companiesQuery.data ?? [];
+  const presetJob = presetJobQuery.data;
   const presetCompany = search.company ?? presetJob?.company;
   const [type, setType] = useState<InterviewType>(presetCompany ? "company" : "technical");
   const [selection, setSelection] = useState({ profileRole: role, targetRole: role ?? TARGET_ROLE_NAMES[0]! });
   const { targetRole } = selection;
   const [company, setCompany] = useState(presetCompany ?? "");
-  const [jobId, setJobId] = useState<string>(presetJob?.id ?? "");
+  const [jobId, setJobId] = useState<string>(search.job ?? "");
+  const [selectedJob, setSelectedJob] = useState<LiveJob | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>("Intermediate");
   const [count, setCount] = useState(5);
   const [topic, setTopic] = useState("");
   const [mode, setMode] = useState<"guided" | "mock">("guided");
+
+  useEffect(() => {
+    if (!presetJob) return;
+    setType("company");
+    setCompany((current) => current || presetJob.company);
+  }, [presetJob]);
 
   if (selection.profileRole !== role) {
     setSelection({ profileRole: role, targetRole: role ?? TARGET_ROLE_NAMES[0]! });
     setTopic("");
   }
 
-  const job = jobId ? jobs.find((j) => j.id === jobId) : undefined;
-  const reqSkills = job ? job.skills : (ROLE_REQUIREMENTS[targetRole] ?? []).map((r) => r.skill);
+  const job = selectedJob?.id === jobId ? selectedJob : presetJob?.id === jobId ? presetJob : undefined;
+  const reqSkills = job ? job.skills.map((skill) => skill.name) : (ROLE_REQUIREMENTS[targetRole] ?? []).map((r) => r.skill);
   const weak = useMemo(() => analyze(ROLE_REQUIREMENTS[targetRole] ?? [], skillsQ.data ?? [], targetRole, "role").filter((a) => a.priority > 0).sort((a, b) => b.priority - a.priority).map((a) => a.skill), [targetRole, skillsQ.data]);
-  const savedIds = new Set((savedQ.data ?? []).map((s) => s.job_id));
-  const jobOptions = jobs.filter((j) => type !== "company" || j.company === company);
-  const companyJobs = jobs.filter((j) => j.company === company);
 
   const start = useMutation({
     mutationFn: async () => {
       const co = companies.find((c) => c.name === company);
-      const questions = pickQuestions({ type, skills: reqSkills, prioritySkills: weak, difficulty, count, ...(topic ? { topic } : {}), company: type === "company" && co ? { name: co.name, about: co.about } : null });
+      const questions = pickQuestions({ type, skills: reqSkills, prioritySkills: weak, difficulty, count, ...(topic ? { topic } : {}), company: type === "company" && co ? { name: co.name, about: co.description ?? "" } : null });
       if (!questions.length) throw new Error("empty");
       return createSession({ interview_type: type, target_role: targetRole, company: type === "company" ? company : null, job_id: jobId || null, difficulty, practice_mode: mode, questions });
     },
@@ -163,10 +166,7 @@ function Setup({ role, search, onStarted, recent, onOpen }: { role: string | nul
             )}
             {(type === "role" || type === "company") && (
               <L label={type === "company" ? "Job at this company (optional)" : "Prepare for a job (optional)"}>
-                <select value={jobId} onChange={(e) => setJobId(e.target.value)} className={field}>
-                  <option value="">{type === "company" && !companyJobs.length ? "No listings for this company" : "Use role requirements"}</option>
-                  {jobOptions.map((j) => <option key={j.id} value={j.id}>{savedIds.has(j.id) ? "★ " : ""}{j.title} — {j.company}</option>)}
-                </select>
+                <JobSearchPicker value={jobId || null} selectedJob={job} companyId={type === "company" ? companies.find((item) => item.name === company)?.id : undefined} onSelect={(selected) => { setSelectedJob(selected); setJobId(selected?.id ?? ""); }} placeholder={type === "company" ? "Search this company’s jobs" : "Search jobs by title, company, or location"} />
               </L>
             )}
             {type === "technical" && (

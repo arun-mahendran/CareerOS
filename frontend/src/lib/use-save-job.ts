@@ -10,7 +10,11 @@ export function useSavedJobs() {
   const { data: saved = [] } = useQuery(savedJobsQuery);
 
   const save = useMutation({
-    mutationFn: async ({ jobId, status = "saved", job }: { jobId: string; status?: string; job?: Job }) => {
+    mutationFn: async ({ jobId, status = "saved", job }: {
+      jobId: string;
+      status?: string;
+      job?: Pick<Job, "company" | "title" | "location" | "portal" | "salary" | "level">;
+    }) => {
       const user_id = await getUserId();
       const details = job ? {
         company: job.company, title: job.title, location: job.location, job_url: job.portal,

@@ -28,7 +28,7 @@ function page(pageNumber: number) {
     items: [],
     total: 45,
     page: pageNumber,
-    page_size: 20,
+    page_size: 25,
     meta: {
       last_successful_sync: null,
       configured_sources: 1,
@@ -59,6 +59,8 @@ describe("opportunities Date posted filter", () => {
         <LiveOpportunities />
       </QueryClientProvider>,
     );
+
+    await waitFor(() => expect(listJobs).toHaveBeenCalledWith(expect.objectContaining({ page: 1, page_size: 25 })));
 
     const dateFilter = await screen.findByRole("combobox", { name: "Date posted" });
     expect(

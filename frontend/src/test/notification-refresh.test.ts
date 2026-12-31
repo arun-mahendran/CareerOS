@@ -32,13 +32,12 @@ describe("request-triggered notification refresh", () => {
     }
   });
 
-  it("retains the existing cadence and focus behavior", async () => {
+  it("refreshes unread count on focus without polling", async () => {
     vi.stubEnv("VITE_API_URL", "http://localhost:8000/api/v1");
     const { notificationsQuery, unreadNotificationsQuery } = await import("@/lib/notifications");
     expect(unreadNotificationsQuery).toMatchObject({
       enabled: true,
-      staleTime: 30_000,
-      refetchInterval: 60_000,
+      staleTime: 120_000,
       retry: false,
       refetchOnWindowFocus: true,
     });

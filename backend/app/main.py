@@ -67,30 +67,31 @@ async def enforce_maintenance_mode(request: Request, call_next):
     ):
         return await call_next(request)
 
-    try:
-        with SessionLocal() as db:
+    with SessionLocal() as db:
+        request.state.db = db
+        try:
             settings = get_platform_settings(db)
             state = maintenance_payload(settings)
-    except Exception:
-        log.exception("Unable to load maintenance settings")
-        return JSONResponse(
-            status_code=503,
-            content={"error": {"status": 503, "message": "CareerOS service status is temporarily unavailable.", "code": "SERVICE_STATUS_UNAVAILABLE"}},
-        )
+        except Exception:
+            log.exception("Unable to load maintenance settings")
+            return JSONResponse(
+                status_code=503,
+                content={"error": {"status": 503, "message": "CareerOS service status is temporarily unavailable.", "code": "SERVICE_STATUS_UNAVAILABLE"}},
+            )
 
-    if state["enabled"]:
-        return JSONResponse(
-            status_code=503,
-            content={
-                "error": {
-                    "status": 503,
-                    "message": state["message"] or DEFAULT_MAINTENANCE_MESSAGE,
-                    "code": "MAINTENANCE_MODE",
-                    "details": {**state, "rejected_before_handler": True},
-                }
-            },
-        )
-    return await call_next(request)
+        if state["enabled"]:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "error": {
+                        "status": 503,
+                        "message": state["message"] or DEFAULT_MAINTENANCE_MESSAGE,
+                        "code": "MAINTENANCE_MODE",
+                        "details": {**state, "rejected_before_handler": True},
+                    }
+                },
+            )
+        return await call_next(request)
 
 
 # ---- Consistent error shape: {"error": {"status": int, "message": str, "details"?: any}} ----

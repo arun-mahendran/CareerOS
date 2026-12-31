@@ -77,6 +77,36 @@ def test_maintenance_blocks_protected_requests_with_identifiable_503(monkeypatch
     assert response.json()["error"]["details"]["rejected_before_handler"] is True
 
 
+def test_maintenance_middleware_reuses_its_database_session_for_the_route(monkeypatch):
+    settings = SimpleNamespace(
+        maintenance_enabled=False,
+        maintenance_message="Scheduled maintenance",
+        maintenance_return_at=None,
+        support_email="support@example.test",
+    )
+    sessions = []
+
+    def new_session():
+        session = FakeSession()
+        sessions.append(session)
+        return session
+
+    monkeypatch.setattr(main, "SessionLocal", new_session)
+    monkeypatch.setattr(main, "get_platform_settings", lambda _db: settings)
+    app = FastAPI()
+    app.middleware("http")(enforce_maintenance_mode)
+
+    @app.get("/api/v1/profile")
+    def protected_profile(db: Session = Depends(get_db)):
+        return {"reused": db is sessions[0]}
+
+    response = TestClient(app).get("/api/v1/profile")
+
+    assert response.status_code == 200
+    assert response.json() == {"reused": True}
+    assert len(sessions) == 1
+
+
 def test_status_endpoint_stays_available_and_unrelated_503_is_not_rewritten(monkeypatch):
     _, client = client_for(monkeypatch, enabled=True)
     status = client.get("/api/v1/system/maintenance")
