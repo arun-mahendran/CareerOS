@@ -4,6 +4,16 @@ export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 
 const STORAGE_KEY = "careeros-theme";
+const LIGHT_THEME_COLOR = "#f8f9fc";
+const DARK_THEME_COLOR = "#15171c";
+
+function updateThemeColor(theme: Theme) {
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute(
+    "content",
+    theme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR,
+  );
+}
+
 const ThemeContext = createContext<{
   theme: Theme;
   preference: ThemePreference;
@@ -25,10 +35,11 @@ function resolveTheme(preference: ThemePreference, systemPrefersDark = false): T
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  updateThemeColor(theme);
 }
 
 // Runs before first paint; an unset preference follows the operating system.
-export const THEME_INIT_SCRIPT = `(function(){var d=false;try{var t=localStorage.getItem('${STORAGE_KEY}');d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)}catch(e){try{d=matchMedia('(prefers-color-scheme: dark)').matches}catch(e2){}}document.documentElement.classList.toggle('dark',d)})()`;
+export const THEME_INIT_SCRIPT = `(function(){var d=false;try{var t=localStorage.getItem('${STORAGE_KEY}');d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)}catch(e){try{d=matchMedia('(prefers-color-scheme: dark)').matches}catch(e2){}}document.documentElement.classList.toggle('dark',d);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',d?'${DARK_THEME_COLOR}':'${LIGHT_THEME_COLOR}')})()`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, updateTheme] = useState<Theme>("light");

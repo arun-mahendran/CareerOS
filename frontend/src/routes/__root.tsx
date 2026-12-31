@@ -68,7 +68,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "theme-color", content: "#5847f5", media: "(display-mode: browser)" },
+      { name: "theme-color", content: "#f8f9fc" },
       { title: "CareerOS — Your career journey, organized intelligently" },
       { name: "description", content: "Discover roles, close skill gaps, follow a roadmap and track applications in one career workspace." },
       { property: "og:site_name", content: "CareerOS" },
@@ -98,7 +98,6 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
           "@context": "https://schema.org",
           "@graph": [
@@ -107,6 +106,7 @@ function RootShell({ children }: { children: ReactNode }) {
           ],
         }) }} />
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
         {children}
