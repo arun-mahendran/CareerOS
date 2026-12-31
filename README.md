@@ -38,7 +38,7 @@ job-board APIs.
 ### Job Synchronization
 
 - Admin-managed company job sources
-- Scheduled and manual synchronization
+- Manual job synchronization
 - Duplicate prevention using external job identifiers
 - Job discovery timestamps
 - Expired listing handling
