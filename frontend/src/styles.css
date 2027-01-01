@@ -494,7 +494,7 @@
   .journey-art { display: none; }
 }
 
-/* Keep the footer's four sections in one layout, independent of utility spans. */
+/* Keep the footer sections in one layout, independent of utility spans. */
 .careeros-footer-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -515,7 +515,7 @@
 
 @media (min-width: 1024px) {
   .careeros-footer-grid {
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    column-gap: 40px;
+    grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+    column-gap: 28px;
   }
 }

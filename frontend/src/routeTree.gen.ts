@@ -29,6 +29,12 @@ import { Route as AuthenticatedResumesRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedRoadmapRouteImport } from './routes/_authenticated/roadmap'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSkillsRouteImport } from './routes/_authenticated/skills'
+import { Route as FeaturesApplicationTrackingRouteImport } from './routes/features/application-tracking'
+import { Route as FeaturesInterviewPreparationRouteImport } from './routes/features/interview-preparation'
+import { Route as FeaturesJobDiscoveryRouteImport } from './routes/features/job-discovery'
+import { Route as FeaturesLearningRoadmapsRouteImport } from './routes/features/learning-roadmaps'
+import { Route as FeaturesResumeAnalysisRouteImport } from './routes/features/resume-analysis'
+import { Route as FeaturesSkillGapAnalysisRouteImport } from './routes/features/skill-gap-analysis'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
 import { Route as AuthenticatedAdminAnalyticsRouteImport } from './routes/_authenticated/admin.analytics'
 import { Route as AuthenticatedAdminJobsRouteImport } from './routes/_authenticated/admin.jobs'
@@ -148,6 +154,40 @@ const AuthenticatedSkillsRoute = AuthenticatedSkillsRouteImport.update({
   path: '/skills',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const FeaturesApplicationTrackingRoute =
+  FeaturesApplicationTrackingRouteImport.update({
+    id: '/features/application-tracking',
+    path: '/features/application-tracking',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const FeaturesInterviewPreparationRoute =
+  FeaturesInterviewPreparationRouteImport.update({
+    id: '/features/interview-preparation',
+    path: '/features/interview-preparation',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const FeaturesJobDiscoveryRoute = FeaturesJobDiscoveryRouteImport.update({
+  id: '/features/job-discovery',
+  path: '/features/job-discovery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeaturesLearningRoadmapsRoute =
+  FeaturesLearningRoadmapsRouteImport.update({
+    id: '/features/learning-roadmaps',
+    path: '/features/learning-roadmaps',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const FeaturesResumeAnalysisRoute = FeaturesResumeAnalysisRouteImport.update({
+  id: '/features/resume-analysis',
+  path: '/features/resume-analysis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeaturesSkillGapAnalysisRoute =
+  FeaturesSkillGapAnalysisRouteImport.update({
+    id: '/features/skill-gap-analysis',
+    path: '/features/skill-gap-analysis',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -265,6 +305,12 @@ export interface FileRoutesByFullPath {
   '/roadmap': typeof AuthenticatedRoadmapRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/skills': typeof AuthenticatedSkillsRoute
+  '/features/application-tracking': typeof FeaturesApplicationTrackingRoute
+  '/features/interview-preparation': typeof FeaturesInterviewPreparationRoute
+  '/features/job-discovery': typeof FeaturesJobDiscoveryRoute
+  '/features/learning-roadmaps': typeof FeaturesLearningRoadmapsRoute
+  '/features/resume-analysis': typeof FeaturesResumeAnalysisRoute
+  '/features/skill-gap-analysis': typeof FeaturesSkillGapAnalysisRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
   '/admin/jobs': typeof AuthenticatedAdminJobsRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
@@ -302,6 +348,12 @@ export interface FileRoutesByTo {
   '/roadmap': typeof AuthenticatedRoadmapRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/skills': typeof AuthenticatedSkillsRoute
+  '/features/application-tracking': typeof FeaturesApplicationTrackingRoute
+  '/features/interview-preparation': typeof FeaturesInterviewPreparationRoute
+  '/features/job-discovery': typeof FeaturesJobDiscoveryRoute
+  '/features/learning-roadmaps': typeof FeaturesLearningRoadmapsRoute
+  '/features/resume-analysis': typeof FeaturesResumeAnalysisRoute
+  '/features/skill-gap-analysis': typeof FeaturesSkillGapAnalysisRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
   '/admin/jobs': typeof AuthenticatedAdminJobsRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
@@ -342,6 +394,12 @@ export interface FileRoutesById {
   '/_authenticated/roadmap': typeof AuthenticatedRoadmapRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/skills': typeof AuthenticatedSkillsRoute
+  '/features/application-tracking': typeof FeaturesApplicationTrackingRoute
+  '/features/interview-preparation': typeof FeaturesInterviewPreparationRoute
+  '/features/job-discovery': typeof FeaturesJobDiscoveryRoute
+  '/features/learning-roadmaps': typeof FeaturesLearningRoadmapsRoute
+  '/features/resume-analysis': typeof FeaturesResumeAnalysisRoute
+  '/features/skill-gap-analysis': typeof FeaturesSkillGapAnalysisRoute
   '/_authenticated/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
   '/_authenticated/admin/jobs': typeof AuthenticatedAdminJobsRoute
   '/_authenticated/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
@@ -382,6 +440,12 @@ export interface FileRouteTypes {
     | '/roadmap'
     | '/settings'
     | '/skills'
+    | '/features/application-tracking'
+    | '/features/interview-preparation'
+    | '/features/job-discovery'
+    | '/features/learning-roadmaps'
+    | '/features/resume-analysis'
+    | '/features/skill-gap-analysis'
     | '/admin/analytics'
     | '/admin/jobs'
     | '/admin/notifications'
@@ -419,6 +483,12 @@ export interface FileRouteTypes {
     | '/roadmap'
     | '/settings'
     | '/skills'
+    | '/features/application-tracking'
+    | '/features/interview-preparation'
+    | '/features/job-discovery'
+    | '/features/learning-roadmaps'
+    | '/features/resume-analysis'
+    | '/features/skill-gap-analysis'
     | '/admin/analytics'
     | '/admin/jobs'
     | '/admin/notifications'
@@ -458,6 +528,12 @@ export interface FileRouteTypes {
     | '/_authenticated/roadmap'
     | '/_authenticated/settings'
     | '/_authenticated/skills'
+    | '/features/application-tracking'
+    | '/features/interview-preparation'
+    | '/features/job-discovery'
+    | '/features/learning-roadmaps'
+    | '/features/resume-analysis'
+    | '/features/skill-gap-analysis'
     | '/_authenticated/admin/analytics'
     | '/_authenticated/admin/jobs'
     | '/_authenticated/admin/notifications'
@@ -483,6 +559,12 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   OnboardingRoute: typeof OnboardingRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  FeaturesApplicationTrackingRoute: typeof FeaturesApplicationTrackingRoute
+  FeaturesInterviewPreparationRoute: typeof FeaturesInterviewPreparationRoute
+  FeaturesJobDiscoveryRoute: typeof FeaturesJobDiscoveryRoute
+  FeaturesLearningRoadmapsRoute: typeof FeaturesLearningRoadmapsRoute
+  FeaturesResumeAnalysisRoute: typeof FeaturesResumeAnalysisRoute
+  FeaturesSkillGapAnalysisRoute: typeof FeaturesSkillGapAnalysisRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -626,6 +708,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/skills'
       preLoaderRoute: typeof AuthenticatedSkillsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/features/application-tracking': {
+      id: '/features/application-tracking'
+      path: '/features/application-tracking'
+      fullPath: '/features/application-tracking'
+      preLoaderRoute: typeof FeaturesApplicationTrackingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/interview-preparation': {
+      id: '/features/interview-preparation'
+      path: '/features/interview-preparation'
+      fullPath: '/features/interview-preparation'
+      preLoaderRoute: typeof FeaturesInterviewPreparationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/job-discovery': {
+      id: '/features/job-discovery'
+      path: '/features/job-discovery'
+      fullPath: '/features/job-discovery'
+      preLoaderRoute: typeof FeaturesJobDiscoveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/learning-roadmaps': {
+      id: '/features/learning-roadmaps'
+      path: '/features/learning-roadmaps'
+      fullPath: '/features/learning-roadmaps'
+      preLoaderRoute: typeof FeaturesLearningRoadmapsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/resume-analysis': {
+      id: '/features/resume-analysis'
+      path: '/features/resume-analysis'
+      fullPath: '/features/resume-analysis'
+      preLoaderRoute: typeof FeaturesResumeAnalysisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/skill-gap-analysis': {
+      id: '/features/skill-gap-analysis'
+      path: '/features/skill-gap-analysis'
+      fullPath: '/features/skill-gap-analysis'
+      preLoaderRoute: typeof FeaturesSkillGapAnalysisRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/admin/': {
       id: '/_authenticated/admin/'
@@ -870,6 +994,12 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   OnboardingRoute: OnboardingRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  FeaturesApplicationTrackingRoute: FeaturesApplicationTrackingRoute,
+  FeaturesInterviewPreparationRoute: FeaturesInterviewPreparationRoute,
+  FeaturesJobDiscoveryRoute: FeaturesJobDiscoveryRoute,
+  FeaturesLearningRoadmapsRoute: FeaturesLearningRoadmapsRoute,
+  FeaturesResumeAnalysisRoute: FeaturesResumeAnalysisRoute,
+  FeaturesSkillGapAnalysisRoute: FeaturesSkillGapAnalysisRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

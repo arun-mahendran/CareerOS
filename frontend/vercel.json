@@ -1,4 +1,13 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www\\.mycareeros\\.in" }],
+      "destination": "https://mycareeros.in/:path*",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/service-worker.js",

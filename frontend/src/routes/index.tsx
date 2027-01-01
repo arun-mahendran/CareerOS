@@ -52,9 +52,14 @@ export const Route = createFileRoute("/")({
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://mycareeros.in/" },
+      { property: "og:image", content: "https://mycareeros.in/images/careeros-social-card.jpg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "CareerOS — your career journey, organized intelligently" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "CareerOS – AI-Powered Career Management Platform" },
       { name: "twitter:description", content: "CareerOS (MyCareerOS) is an AI career management platform for job discovery, skill gap analysis, resume review, interview prep and application tracking for freshers." },
+      { name: "twitter:image", content: "https://mycareeros.in/images/careeros-social-card.jpg" },
     ],
     links: [{ rel: "canonical", href: "https://mycareeros.in/" }],
   }),
@@ -90,14 +95,14 @@ const STEPS = [
   { t: "Apply and track", d: "Apply on the company's own careers site, then record each stage in your tracker." },
 ];
 
-type Feature = { icon: LucideIcon; t: string; d: string; tint: string };
+type Feature = { icon: LucideIcon; t: string; d: string; tint: string; href: string };
 const FEATURES: Feature[] = [
-  { icon: Compass, t: "Job discovery", d: "Explore roles from official company boards, filter listings, save jobs and open the source application page.", tint: "bg-tint-blue text-tint-blue-ink" },
-  { icon: Target, t: "Skill gap analysis", d: "Compare your current skills with role requirements and see where to focus next.", tint: "bg-tint-violet text-tint-violet-ink" },
-  { icon: Map, t: "Career roadmaps", d: "Structured paths for common roles with progress you update as you learn.", tint: "bg-tint-green text-tint-green-ink" },
-  { icon: FileText, t: "AI resume analysis", d: "Review resume structure, readability and content, then edit your resume and export it as a PDF.", tint: "bg-tint-orange text-tint-orange-ink" },
-  { icon: MessagesSquare, t: "AI interview preparation", d: "Practice role-specific questions and get AI feedback to improve your answers.", tint: "bg-tint-blue text-tint-blue-ink" },
-  { icon: KanbanSquare, t: "Job application tracker", d: "Keep each application, stage and upcoming date together in one organized view.", tint: "bg-tint-violet text-tint-violet-ink" },
+  { icon: Compass, t: "Job discovery", d: "Explore roles from official company boards, filter listings, save jobs and open the source application page.", tint: "bg-tint-blue text-tint-blue-ink", href: "/features/job-discovery" },
+  { icon: Target, t: "Skill gap analysis", d: "Compare your current skills with role requirements and see where to focus next.", tint: "bg-tint-violet text-tint-violet-ink", href: "/features/skill-gap-analysis" },
+  { icon: Map, t: "Career roadmaps", d: "Structured paths for common roles with progress you update as you learn.", tint: "bg-tint-green text-tint-green-ink", href: "/features/learning-roadmaps" },
+  { icon: FileText, t: "AI resume analysis", d: "Review resume structure, readability and content, then edit your resume and export it as a PDF.", tint: "bg-tint-orange text-tint-orange-ink", href: "/features/resume-analysis" },
+  { icon: MessagesSquare, t: "AI interview preparation", d: "Practice role-specific questions and get AI feedback to improve your answers.", tint: "bg-tint-blue text-tint-blue-ink", href: "/features/interview-preparation" },
+  { icon: KanbanSquare, t: "Job application tracker", d: "Keep each application, stage and upcoming date together in one organized view.", tint: "bg-tint-violet text-tint-violet-ink", href: "/features/application-tracking" },
 ];
 
 const PRINCIPLES = [
@@ -323,13 +328,13 @@ function Landing() {
           </div>
           <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((f) => (
-              <div key={f.t} className="bg-card p-6">
+              <a key={f.t} href={f.href} className="block bg-card p-6 transition-colors hover:bg-muted/50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
                 <span className={cn("grid size-9 place-items-center rounded-lg", f.tint)}>
                   <f.icon className="size-[18px]" aria-hidden />
                 </span>
                 <h3 className="mt-5 text-base font-semibold">{f.t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.d}</p>
-              </div>
+              </a>
             ))}
           </div>
         </section>

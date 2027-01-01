@@ -89,6 +89,15 @@ export function LandingFooter() {
               </a>
             </li>
           </FooterColumn>
+
+          <FooterColumn title="Feature guides">
+            <li><Link to="/features/resume-analysis" className={footerLinkClass}>Resume analysis</Link></li>
+            <li><Link to="/features/job-discovery" className={footerLinkClass}>Job discovery</Link></li>
+            <li><Link to="/features/skill-gap-analysis" className={footerLinkClass}>Skill gap analysis</Link></li>
+            <li><Link to="/features/learning-roadmaps" className={footerLinkClass}>Learning roadmaps</Link></li>
+            <li><Link to="/features/application-tracking" className={footerLinkClass}>Application tracking</Link></li>
+            <li><Link to="/features/interview-preparation" className={footerLinkClass}>Interview preparation</Link></li>
+          </FooterColumn>
         </div>
 
         <div className="mt-10 border-t pt-5 sm:mt-12 sm:pb-2">
